@@ -18,8 +18,11 @@ Then open http://localhost:5183.
 
 ### Shared plan in Supabase
 
-1. In the Supabase SQL editor, run `supabase/migrations/20261127000000_plans.sql`. It
-   creates the `plans` table, one row per plan, with the whole plan as JSON.
+1. In the Supabase SQL editor, run the files in `supabase/migrations/` in the order of
+   their names: `20261127000000_plans.sql` creates the `plans` table, one row per plan,
+   with the whole plan as JSON; `20261202000000_plan_versions.sql` adds what versions need
+   (two columns, nothing else changes; `supabase/rollbacks/` holds the script that takes
+   it back).
 2. Give the app the project URL and the publishable (anon) key, from Project Settings > API:
    - locally: copy `.env.example` to `.env.local` and fill it in;
    - on Vercel: add `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` as environment
@@ -109,6 +112,25 @@ behind it change.
 | Floors | Arrow keys (Shift for bigger steps) | Nudge the selected area |
 | Floors | Ctrl/Cmd + D, Delete | Duplicate, remove the selected area |
 
+## Versions
+
+With the shared database, a plan can have several versions: one per quarter, say. Every
+version is a whole plan of its own, with its floors, teams, team days and seats, so changing
+the teams for next quarter leaves this quarter's plan as it is.
+
+- **File > Save as new version** copies the plan on screen under a new name and opens the
+  copy. Rename a version with the name field in the top bar.
+- **File > Versions** lists them: open one, make one the **current version**, delete one.
+- The current version is the one that opens for everyone who uses the plain link to the
+  planner. Any other version has a link of its own (`?plan=2027-q1`), and the top bar says
+  "Not current" while you work in it. So: save as, plan the new quarter at your own pace,
+  and make it current on the day it starts.
+- A deleted version is only set aside: it is listed under "Deleted versions" and can be
+  restored. The current version and the one you have open cannot be deleted.
+
+Without Supabase there is one plan, in the browser; a plan file is then the way to keep a
+copy.
+
 ## Your data
 
 - The plan is saved automatically, a moment after every change: to the shared database when
@@ -146,6 +168,7 @@ src/
     geometry.ts   which areas are next to each other
   state/      the store (undo, redo, autosave) and what the planner is looking at
     storage.ts    where the plan is kept: Supabase or this browser
+    plans.ts      the versions of the plan: which one opens, save as, delete, current
     saving.ts     autosave, versions and conflicts between windows
   ui/         the views; ui/sheet is the floor plan drawing itself
   styles/     design tokens and shared styles

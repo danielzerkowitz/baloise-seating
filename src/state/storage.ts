@@ -2,10 +2,11 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { normalizeProject } from '../domain/files'
 import type { Project } from '../domain/types'
 import { loadSavedProject, saveProject } from './persist'
+import { createPlanLibrary, planIdFromUrl, supabasePlanIndex, type PlanLibrary } from './plans'
 
 /* Where the plan is kept. With Supabase configured (see .env.example) that is one row of
    the `plans` table, shared by everyone who opens the app; otherwise this browser's own
-   storage, as before.
+   storage, as before. The table holds one row per version of the plan (see plans.ts).
 
    Every row carries a version that goes up by one on each save. A save names the version
    it builds on and is refused when the row has moved on since: two planners at work at the
@@ -51,26 +52,29 @@ export interface PlanRows {
   update(id: string, data: Project, from: number, to: number): Promise<boolean>
 }
 
-export function databaseStorage(rows: PlanRows, planId: string): PlanStorage {
+/** The storage of one plan. `planId` may be decided later, on first use: which version of
+ *  the plan to open is only known once the table was read (see plans.ts). */
+export function databaseStorage(rows: PlanRows, planId: string | (() => Promise<string>)): PlanStorage {
+  const id = async () => (typeof planId === 'string' ? planId : planId())
   return {
     where: 'database',
 
     async load() {
-      const row = await rows.read(planId)
+      const row = await rows.read(await id())
       // Anyone with the app can write this row: read it as untrusted, like a file.
       return row ? { project: normalizeProject(row.data), version: row.version } : null
     },
 
     async save(project, version) {
       if (version === null) {
-        if (!(await rows.insert(planId, project))) throw new PlanChangedElsewhere()
+        if (!(await rows.insert(await id(), project))) throw new PlanChangedElsewhere()
         return 1
       }
-      if (!(await rows.update(planId, project, version, version + 1))) throw new PlanChangedElsewhere()
+      if (!(await rows.update(await id(), project, version, version + 1))) throw new PlanChangedElsewhere()
       return version + 1
     },
 
-    version: () => rows.readVersion(planId),
+    version: async () => rows.readVersion(await id()),
   }
 }
 
@@ -144,16 +148,22 @@ const SUPABASE_KEY: string | undefined =
   env.VITE_SUPABASE_ANON_KEY ||
   env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
   env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-/** Which row of the table this app works on. */
+/** The plan that opens when no version is marked as current. */
 const PLAN_ID: string = env.VITE_PLAN_ID || 'main'
 
-function chooseStorage(): PlanStorage {
-  if (!SUPABASE_URL || !SUPABASE_KEY) return browserStorage
+function chooseStorage(): { storage: PlanStorage; library: PlanLibrary | null } {
+  if (!SUPABASE_URL || !SUPABASE_KEY) return { storage: browserStorage, library: null }
   const client = createClient(SUPABASE_URL, SUPABASE_KEY, {
     // Nobody signs in: keep nothing in the browser.
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   })
-  return databaseStorage(supabaseRows(client), PLAN_ID)
+  const asked = typeof window === 'undefined' ? null : planIdFromUrl(window.location.search)
+  const library = createPlanLibrary(supabasePlanIndex(client), asked, PLAN_ID)
+  return { storage: databaseStorage(supabaseRows(client), async () => (await library.open()).id), library }
 }
 
-export const planStorage: PlanStorage = chooseStorage()
+const chosen = chooseStorage()
+
+export const planStorage: PlanStorage = chosen.storage
+/** The versions of the plan; null in the browser, which keeps one plan only. */
+export const planLibrary: PlanLibrary | null = chosen.library

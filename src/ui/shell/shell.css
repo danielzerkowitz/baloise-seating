@@ -150,3 +150,47 @@
     width: clamp(6rem, 100vw - 44rem, 14rem);
   }
 }
+
+/* ---------- Versions ---------- */
+
+/* Shown next to the plan's name when the version on screen is not the one others open. */
+.shell-version {
+  flex: none;
+}
+
+.versions__list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.versions__row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 3rem;
+  padding: var(--s-2) 0;
+  border-top: 1px solid var(--line);
+}
+
+.versions__what {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.versions__name {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+  font-weight: 600;
+}
+
+.versions__deleted summary {
+  cursor: pointer;
+  padding: var(--s-1) 0;
+  color: var(--ink-2);
+}

@@ -9,6 +9,7 @@ import {
   useHistory,
   useProject,
   useSaveStatus,
+  versions,
 } from '../../state/store'
 import { setUi, useUi, type View } from '../../state/ui'
 import { IconRedo, IconUndo, IconWarning } from '../icons'
@@ -108,6 +109,38 @@ function SaveStatus() {
   return <span className="shell-save-text small muted">{status === 'saving' ? 'Saving' : saved}</span>
 }
 
+const NOT_CURRENT_HELP =
+  'This is not the current version: others who open the planner see another one. See File, Versions.'
+
+/** Says so when the version on screen is not the one that opens for everyone. */
+function VersionNote() {
+  const [notCurrent, setNotCurrent] = useState(false)
+  useEffect(() => {
+    let gone = false
+    const read = () =>
+      void versions
+        ?.opened()
+        .then((opened) => {
+          if (!gone) setNotCurrent(!opened.current)
+        })
+        .catch(() => undefined)
+    read()
+    // Making a version current happens in a dialog: look again when it is closed.
+    window.addEventListener('focusin', read)
+    return () => {
+      gone = true
+      window.removeEventListener('focusin', read)
+    }
+  }, [])
+  if (!notCurrent) return null
+  return (
+    <span className="badge badge--quiet shell-version" title={NOT_CURRENT_HELP}>
+      Not current
+      <span className="visually-hidden">. {NOT_CURRENT_HELP}</span>
+    </span>
+  )
+}
+
 /** The bar on top: which plan this is, the three views, how the plan stands, undo and redo,
  *  and the File menu. */
 export function TopBar() {
@@ -135,6 +168,7 @@ export function TopBar() {
               if (e.key === 'Enter') e.currentTarget.blur()
             }}
           />
+          {versions ? <VersionNote /> : null}
         </div>
 
         <Segmented label="View" options={VIEWS} value={ui.view} onChange={(view) => setUi({ view })} />

@@ -1,13 +1,14 @@
 import { useRef, useState, type ChangeEvent } from 'react'
 import { csvSeparatorFor, exportFileName, parseProjectFile, seatingCsv, serializeProject } from '../../domain/files'
 import { startingProject } from '../../state/seed'
-import { dispatch, getProject, undoAction } from '../../state/store'
+import { dispatch, getProject, undoAction, versions } from '../../state/store'
 import { setUi } from '../../state/ui'
-import { IconDownload, IconPrint, IconTable, IconTrash, IconUpload } from '../icons'
+import { IconCopy, IconDownload, IconLayers, IconPrint, IconTable, IconTrash, IconUpload } from '../icons'
 import { Dialog, Menu, toast, type MenuItem } from '../primitives'
 import { openPrintDialog } from '../print/printState'
 import { downloadText } from './download'
 import { markAsFile, useUnexportedChanges } from './exportTracking'
+import { SaveAsDialog, VersionsDialog } from './Versions'
 
 const UNEXPORTED = 'Changes since the last exported file'
 
@@ -16,12 +17,14 @@ function forgetPlanSelection(): void {
   setUi({ floorId: null, activeTeamId: null, selectedAreaId: null, spotlight: null, focusTeamId: null })
 }
 
-/** The File menu: plan files in and out, the seating as CSV, print, and starting over. */
+/** The File menu: versions of the plan (with the shared database), plan files in and out,
+ *  the seating as CSV, print, and starting over. */
 export function FileMenu() {
   const unexported = useUnexportedChanges()
   const fileInput = useRef<HTMLInputElement>(null)
   const [openError, setOpenError] = useState<string | null>(null)
   const [confirmingStartOver, setConfirmingStartOver] = useState(false)
+  const [versionsDialog, setVersionsDialog] = useState<'none' | 'list' | 'save-as'>('none')
 
   const exportPlan = () => {
     const project = getProject()
@@ -72,7 +75,13 @@ export function FileMenu() {
   }
 
   const items: MenuItem[] = [
-    { key: 'export', label: 'Export plan file', icon: <IconDownload />, onSelect: exportPlan },
+    ...(versions
+      ? [
+          { key: 'save-as', label: 'Save as new version', icon: <IconCopy />, onSelect: () => setVersionsDialog('save-as') },
+          { key: 'versions', label: 'Versions', icon: <IconLayers />, onSelect: () => setVersionsDialog('list') },
+        ]
+      : []),
+    { key: 'export', label: 'Export plan file', icon: <IconDownload />, onSelect: exportPlan, separated: versions !== null },
     { key: 'open', label: 'Open plan file', icon: <IconUpload />, onSelect: () => fileInput.current?.click() },
     { key: 'csv', label: 'Export seating as CSV', icon: <IconTable />, onSelect: exportCsv },
     { key: 'print', label: 'Print', icon: <IconPrint />, onSelect: openPrintDialog },
@@ -106,6 +115,23 @@ export function FileMenu() {
         hidden
         onChange={(event) => void openFile(event)}
       />
+
+      {versions ? (
+        <>
+          <VersionsDialog
+            versions={versions}
+            open={versionsDialog === 'list'}
+            onClose={() => setVersionsDialog('none')}
+            onSaveAs={() => setVersionsDialog('save-as')}
+          />
+          <SaveAsDialog
+            versions={versions}
+            open={versionsDialog === 'save-as'}
+            onClose={() => setVersionsDialog('none')}
+            planName={getProject().name}
+          />
+        </>
+      ) : null}
 
       <Dialog
         open={openError !== null}

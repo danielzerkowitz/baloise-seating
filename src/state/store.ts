@@ -6,7 +6,8 @@ import { createHistoryStore, type DispatchOptions } from './createHistoryStore'
 import { loadSavedProjectIfReadable, setAsideSavedProject } from './persist'
 import { createSaver, type SaveStatus } from './saving'
 import { startingProject } from './seed'
-import { planStorage } from './storage'
+import { urlForPlan, type OpenPlan, type PlanLibrary, type PlanSummary } from './plans'
+import { planLibrary, planStorage } from './storage'
 import { toast } from '../ui/primitives'
 
 /* The one project the app works on, with undo and redo, saved as you go: to the
@@ -107,6 +108,75 @@ export async function startNewPlanInBrowser(): Promise<void> {
   await startPersistence()
 }
 
+// ---------------------------------------------------------------------------
+// Versions
+// ---------------------------------------------------------------------------
+
+export type { PlanSummary } from './plans'
+export { VersionRefused, VersionsNotSetUp } from './plans'
+
+/** The versions of the plan, as the views use them. */
+export interface Versions {
+  /** Which version this window has open. */
+  opened(): Promise<OpenPlan>
+  list(): Promise<PlanSummary[]>
+  /** Opens another version in this window; null opens the current one. Saves first. */
+  openVersion(id: string | null): Promise<void>
+  /** Saves a copy of the plan on screen under a new name and opens it. */
+  saveAs(name: string): Promise<void>
+  remove(id: string): Promise<void>
+  restore(id: string): Promise<void>
+  makeCurrent(id: string): Promise<void>
+}
+
+/** The plan on screen has changes that could not be saved, so it cannot be left. */
+export class UnsavedChanges extends Error {
+  constructor() {
+    super('The latest changes could not be saved.')
+    this.name = 'UnsavedChanges'
+  }
+}
+
+/** Every version is a page of its own: opening one loads the app again on its link. That
+ *  keeps one window on one version, with its own saving and its own undo. */
+async function leaveFor(id: string | null): Promise<void> {
+  await saver.flush()
+  if (saver.hasUnsaved()) throw new UnsavedChanges()
+  window.location.assign(urlForPlan(window.location.href, id))
+}
+
+/** The versions of the plan; null when the plan is kept in this browser only. */
+export const versions: Versions | null = planLibrary && versionsOf(planLibrary)
+
+function versionsOf(library: PlanLibrary): Versions {
+  return {
+    opened: library.open,
+    list: library.list,
+    openVersion: leaveFor,
+    async saveAs(name) {
+      // The version on screen keeps everything up to here; the copy starts from it.
+      await saver.flush()
+      if (saver.hasUnsaved()) throw new UnsavedChanges()
+      await leaveFor(await library.saveAs(getProject(), name))
+    },
+    remove: library.remove,
+    restore: library.restore,
+    makeCurrent: library.makeCurrent,
+  }
+}
+
+/** The link named a version that is not there: say so, and stop the link from naming it. */
+async function sayWhenAnotherVersionOpened(): Promise<void> {
+  if (!planLibrary || typeof window === 'undefined') return
+  try {
+    if (!(await planLibrary.open()).askedMissing) return
+  } catch {
+    return
+  }
+  window.history.replaceState(null, '', urlForPlan(window.location.href, null))
+  toast('The version in the link is not there any more. This is the current version.')
+}
+
 let listening = false
 
 /** Loads the stored plan and starts saving changes. Call once at startup, and again to
@@ -114,6 +184,7 @@ let listening = false
  *  attempt failed. */
 export async function startPersistence(): Promise<void> {
   await saver.start()
+  if (saver.getStatus() !== 'unreachable') void sayWhenAnotherVersionOpened()
   if (listening || typeof window === 'undefined' || saver.getStatus() === 'unreachable') return
   listening = true
   // Do not lose the last edit when the tab is closed within the debounce window.
