@@ -1,27 +1,12 @@
-import { freeOnDays, hasDayException, indexAreas, isSeatable, seatingOn, seatsNeeded, sumSeats } from './model'
+import { freeOnDays, indexAreas, isSeatable, seatingOn, seatsNeeded, sumSeats } from './model'
 import type { Action } from './reducer'
-import type { Area, Id, Project, Seating, SeatingScope, Team, Weekday } from './types'
+import { WEEKDAY_NAME, type Area, type Id, type Project, type Seating, type Team, type Weekday } from './types'
 
 /* What happens when the planner points a team at an area on the plan. The preview on hover
-   and the click itself both come from here, so they always agree. */
+   and the click itself both come from here, so they always agree.
 
-/** The scope an edit really has. A team that already sits differently on the shown day can
- *  only be edited for that day: its normal seating is not what is on screen. */
-export function effectiveScope(team: Team, day: Weekday, scope: 'all' | 'day'): SeatingScope {
-  return scope === 'day' || hasDayException(team, day) ? day : 'all'
-}
-
-/** The seating an edit with this scope works on. */
-export function scopedSeating(team: Team, scope: SeatingScope): Seating {
-  return scope === 'all' ? team.seating : seatingOn(team, scope)
-}
-
-/** The days on which an edit with this scope changes where the team sits: for `all`, every
- *  team day without its own exception. */
-export function scopedDays(team: Team, scope: SeatingScope): Weekday[] {
-  if (scope !== 'all') return team.days.includes(scope) ? [scope] : []
-  return team.days.filter((d) => !hasDayException(team, d))
-}
+   A team has no fixed place for the week: every team day is seated on its own. A click
+   changes where the team sits on the shown day and on no other day. */
 
 /** Seats held in areas that are meant for seating, within a seating. */
 export function validSeats(project: Project, seating: Seating): number {
@@ -42,50 +27,54 @@ export type PlaceIntent =
   | {
       type: 'blocked'
       /** - `no-seating`: the area is a room
-       *  - `full`: no seat is free here on the days concerned
+       *  - `full`: no seat is free here on the shown day
        *  - `not-in`: the shown day is not a team day of this team
        *  - `complete`: the team already holds all the seats it needs */
       reason: 'no-seating' | 'full' | 'not-in' | 'complete'
     }
 
 /** What clicking `area` would do for `team` while `day` is shown. */
-export function placeIntent(project: Project, team: Team, area: Area, day: Weekday, scope: 'all' | 'day'): PlaceIntent {
+export function placeIntent(project: Project, team: Team, area: Area, day: Weekday): PlaceIntent {
   if (!team.days.includes(day)) return { type: 'blocked', reason: 'not-in' }
-  const target = effectiveScope(team, day, scope)
-  const seating = scopedSeating(team, target)
+  const seating = seatingOn(team, day)
   const held = seating[area.id] ?? 0
   // Taking seats away is always possible, also from a room where they should never have been.
   if (held > 0) return { type: 'remove', seats: held }
   if (!isSeatable(area.kind)) return { type: 'blocked', reason: 'no-seating' }
   const remaining = seatsNeeded(team, project.settings) - validSeats(project, seating)
   if (remaining <= 0) return { type: 'blocked', reason: 'complete' }
-  const free = freeOnDays(project, area.id, scopedDays(team, target), team.id)
+  const free = freeOnDays(project, area.id, [day], team.id)
   if (free <= 0) return { type: 'blocked', reason: 'full' }
   return { type: 'add', seats: Math.min(remaining, free) }
 }
 
 /** The action for clicking `area` with `team`, or null when the click does nothing. */
-export function placeAction(project: Project, team: Team, area: Area, day: Weekday, scope: 'all' | 'day'): Action | null {
-  const intent = placeIntent(project, team, area, day, scope)
+export function placeAction(project: Project, team: Team, area: Area, day: Weekday): Action | null {
+  const intent = placeIntent(project, team, area, day)
   if (intent.type === 'blocked') return null
   return {
     type: 'seat/set',
     teamId: team.id,
     areaId: area.id,
     seats: intent.type === 'add' ? intent.seats : 0,
-    scope: effectiveScope(team, day, scope),
+    scope: day,
   }
 }
 
 /** A sentence for a blocked click, to show the planner why nothing happened. */
-export function blockedMessage(team: Team, area: Area, reason: Extract<PlaceIntent, { type: 'blocked' }>['reason']): string {
+export function blockedMessage(
+  team: Team,
+  area: Area,
+  day: Weekday,
+  reason: Extract<PlaceIntent, { type: 'blocked' }>['reason'],
+): string {
   switch (reason) {
     case 'no-seating':
       return `${area.name} is not for seating.`
     case 'full':
-      return `${area.name} has no free seat on ${team.name}'s days.`
+      return `${area.name} has no free seat on ${WEEKDAY_NAME[day]}.`
     case 'not-in':
-      return `${team.name} is not in on this day.`
+      return `${team.name} is not in on ${WEEKDAY_NAME[day]}.`
     case 'complete':
       return `${team.name} already has all its seats. Take seats away first to move the team.`
   }

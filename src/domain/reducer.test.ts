@@ -458,9 +458,10 @@ describe('team/setWish', () => {
           const alpha = teamOf(next, 'alpha')
           expect(alpha.wishes).toEqual({ mon: 'none', tue: to, wed: 'none', thu: 'want', fri: 'want' })
           expect(alpha.days).toEqual(planned ? ['tue', 'thu', 'fri'] : ['thu', 'fri'])
-          // Tuesday keeps its own seating only while it stays planned. A day that is newly
-          // planned starts with the normal seating, and Thursday is never touched.
-          expect(alpha.daySeating).toEqual(planned && plannedBefore ? { tue: { a2: 4 }, thu: { b1: 4 } } : { thu: { b1: 4 } })
+          // Tuesday keeps its seating only while it stays planned. A day that is newly
+          // planned starts without seats, and Thursday is never touched.
+          const tuesday = !planned ? {} : plannedBefore ? { tue: { a2: 4 } } : { tue: {} }
+          expect(alpha.daySeating).toEqual({ ...tuesday, thu: { b1: 4 } })
           expect(alpha.seating).toEqual({ a1: 4 })
           expect(violations(next)).toEqual([])
         })
@@ -497,13 +498,17 @@ describe('team/setPlanned', () => {
   const setPlanned = (p: Project, day: Weekday, planned: boolean, id = 'alpha') =>
     apply(p, { type: 'team/setPlanned', id, day, planned })
 
-  it('plans a day, in week order, without touching wishes or seats', () => {
+  it('plans a day, in week order, without touching wishes or the seats of the other days', () => {
     const p = start()
     const next = setPlanned(p, 'wed', true)
     expect(teamOf(next, 'alpha').days).toEqual(['tue', 'wed', 'thu'])
     expect(teamOf(next, 'alpha').wishes).toBe(teamOf(p, 'alpha').wishes)
-    expect(teamOf(next, 'alpha').seating).toBe(teamOf(p, 'alpha').seating)
-    expect(teamOf(next, 'alpha').daySeating).toBe(teamOf(p, 'alpha').daySeating)
+    for (const day of ['tue', 'thu'] as const) {
+      expect(seatingOn(teamOf(next, 'alpha'), day)).toEqual(seatingOn(teamOf(p, 'alpha'), day))
+    }
+    // A team has no fixed place for the week: the new day starts without seats.
+    expect(seatingOn(teamOf(next, 'alpha'), 'wed')).toEqual({})
+    expect(violations(next)).toEqual([])
     expect(teamOf(next, 'beta')).toBe(teamOf(p, 'beta'))
     expect(teamOf(setPlanned(p, 'mon', true), 'alpha').days).toEqual(['mon', 'tue', 'thu'])
     expect(teamOf(setPlanned(p, 'fri', true), 'alpha').days).toEqual(['tue', 'thu', 'fri'])
@@ -520,11 +525,13 @@ describe('team/setPlanned', () => {
     const next = setPlanned(start(), 'tue', false)
     expect(teamOf(next, 'alpha').days).toEqual(['thu'])
     // Thursday is now every team day there is: where the team sits then IS its seating. The
-    // old normal seating (A1) would otherwise stay behind unseen and come back with the next
-    // day that is planned.
+    // seats of Tuesday (A1) would otherwise stay behind unseen.
     expect(seatsOf(next, 'alpha')).toStrictEqual({ seating: { b1: 4 }, daySeating: {} })
     expect(violations(next)).toEqual([])
-    expect(seatingOn(teamOf(setPlanned(next, 'fri', true), 'alpha'), 'fri')).toEqual({ b1: 4 })
+    // The next day that is planned starts without seats, and Thursday keeps its own.
+    const withFriday = teamOf(setPlanned(next, 'fri', true), 'alpha')
+    expect(seatingOn(withFriday, 'fri')).toEqual({})
+    expect(seatingOn(withFriday, 'thu')).toEqual({ b1: 4 })
   })
 
   it("is the planner's decision: it goes against the wishes and leaves them as they are", () => {
@@ -845,30 +852,6 @@ describe('seat/clear', () => {
     expect(clear(p, 'wed')).toBe(p)
     expect(clear(p, 'all', 'ghost')).toBe(p)
     expect(clear(p, 'tue', 'ghost')).toBe(p)
-  })
-})
-
-describe('seat/resetDay', () => {
-  const reset = (p: Project, day: Weekday, teamId = 'alpha') => apply(p, { type: 'seat/resetDay', teamId, day })
-  const start = () => plan([team('alpha', 8, ['tue', 'wed', 'thu'], { a1: 4 }, { daySeating: { tue: {}, thu: { b1: 6 } } })])
-
-  it('drops the exception, so the day uses the normal seating again', () => {
-    const next = reset(start(), 'thu')
-    const alpha = teamOf(next, 'alpha')
-    expect(alpha.daySeating).toEqual({ tue: {} })
-    expect(seatingOn(alpha, 'thu')).toEqual({ a1: 4 })
-    expect(alpha.seating).toEqual({ a1: 4 })
-  })
-
-  it('drops an empty exception too', () => {
-    expect(teamOf(reset(start(), 'tue'), 'alpha').daySeating).toEqual({ thu: { b1: 6 } })
-  })
-
-  it('changes nothing for a day without exception or a team that does not exist', () => {
-    const p = start()
-    expect(reset(p, 'wed')).toBe(p)
-    expect(reset(p, 'mon')).toBe(p)
-    expect(reset(p, 'thu', 'ghost')).toBe(p)
   })
 })
 
@@ -1687,7 +1670,6 @@ function actionMaker(random: () => number, spare: Project): (p: Project) => Acti
     [5, (p) => ({ type: 'team/moveDay', id: teamId(p), from: day(), to: day() })],
     [20, (p) => ({ type: 'seat/set', teamId: teamId(p), areaId: areaId(p), seats: count(6), scope: scope() })],
     [4, (p) => ({ type: 'seat/clear', teamId: teamId(p), scope: scope() })],
-    [4, (p) => ({ type: 'seat/resetDay', teamId: teamId(p), day: day() })],
     [3, (p) => ({ type: 'seat/replace', teamId: teamId(p), seating: seating(p) })],
     [3, (p) => ({ type: 'seat/replace', teamId: teamId(p), seating: seating(p), daySeating: daySeating(p) })],
     [2, (p) => ({ type: 'floor/add', floor: newFloor(p) })],
@@ -1743,7 +1725,6 @@ describe('any sequence of actions', () => {
     'team/moveDay',
     'seat/set',
     'seat/clear',
-    'seat/resetDay',
     'seat/replace',
     'floor/add',
     'floor/update',

@@ -1,8 +1,7 @@
 import { autoSeat, type AutoSeatOutcome } from './autoseat'
 import { findIssues, type Issue } from './conflicts'
 import { suggestDayMoves } from './dayMoves'
-import { dayLoad, dayOccupancy, findFloor, findTeam, hasDayException, indexAreas, isSeatable, seatingOn, teamDayStatus } from './model'
-import { effectiveScope } from './placing'
+import { dayLoad, dayOccupancy, findFloor, findTeam, indexAreas, isSeatable, seatingOn, teamDayStatus } from './model'
 import { reduce, type Action } from './reducer'
 import { WEEKDAY_NAME, WEEKDAYS, type Area, type Project, type Team, type Weekday } from './types'
 
@@ -115,8 +114,7 @@ function seatsInConflict(project: Project, issue: Issue): number {
 }
 
 /** True when a team ends up with fewer of the seats it needs on one of its team days.
- *  Seating a team from scratch takes its seats away on a day that has no room for it, and
- *  without its day exception a team may hold less than the exception gave it. */
+ *  Seating a team from scratch takes its seats away on a day that has no room for it. */
 function takesNeededSeats(before: Project, after: Project): boolean {
   return after.teams.some((team) => {
     const was = findTeam(before, team.id)
@@ -176,10 +174,7 @@ function candidates(project: Project, issue: Issue): Fix[] {
       return moveToAnotherDay(project, day)
     case 'team-unseated':
     case 'team-short': {
-      const seat = seatingFixes(project, team, 'Seat automatically', 'complete')
-      // A day with a seating of its own may simply go back to the normal one. Like every
-      // fix it is only kept when it really gives the team its seats that day.
-      return hasDayException(team, day) ? [useNormalSeating(team, day), ...seat] : seat
+      return seatingFixes(project, team, 'Seat automatically', 'complete')
     }
     case 'team-split-floors':
     case 'team-scattered':
@@ -193,8 +188,6 @@ function candidates(project: Project, issue: Issue): Fix[] {
       return seatingFixes(project, team, 'Move to desks', 'restart')
     case 'team-over-seated':
       return [releaseSurplus(project, team, day)]
-    case 'seat-differs':
-      return [useNormalSeating(team, day)]
     case 'wish-unmet':
       return [planDay(team, day)]
     case 'unwanted-day':
@@ -266,9 +259,8 @@ function removeFromRoom(team: Team, room: Area, day: Weekday): Fix {
     id: `seat/set|${team.id}|${room.id}`,
     label: 'Remove these seats',
     explanation: `Takes ${nameOf(team)}'s ${plural(seats, 'seat')} out of ${room.name}`,
-    // As a click on the plan would: in the team's exception for this day when it has one,
-    // in its normal seating otherwise.
-    action: { type: 'seat/set', teamId: team.id, areaId: room.id, seats: 0, scope: effectiveScope(team, day, 'all') },
+    // As a click on the plan would: on this day only.
+    action: { type: 'seat/set', teamId: team.id, areaId: room.id, seats: 0, scope: day },
   }
 }
 
@@ -294,7 +286,6 @@ function moveToAnotherDay(project: Project, day: Weekday): Fix[] {
 function releaseSurplus(project: Project, team: Team, day: Weekday): Fix {
   const status = teamDayStatus(project, team, day)
   const surplus = status.seated - status.needed
-  const scope = effectiveScope(team, day, 'all')
   const seating = seatingOn(team, day)
   // Seats in a room are no surplus: they do not count as seats in the first place.
   const held = project.floors
@@ -306,24 +297,14 @@ function releaseSurplus(project: Project, team: Team, day: Weekday): Fix {
     if (left <= 0) break
     const seats = seating[area.id] ?? 0
     const given = Math.min(left, seats)
-    actions.push({ type: 'seat/set', teamId: team.id, areaId: area.id, seats: seats - given, scope })
+    actions.push({ type: 'seat/set', teamId: team.id, areaId: area.id, seats: seats - given, scope: day })
     left -= given
   }
   return {
-    id: `batch|${team.id}|${scope}`,
+    id: `batch|${team.id}|${day}`,
     label: `Release ${plural(surplus, 'seat')}`,
     explanation: 'Gives back the seats the team does not need',
     action: { type: 'batch', actions },
-  }
-}
-
-function useNormalSeating(team: Team, day: Weekday): Fix {
-  const dayName = WEEKDAY_NAME[day]
-  return {
-    id: `seat/resetDay|${team.id}|${day}`,
-    label: `Use the normal seating on ${dayName}`,
-    explanation: `Drops the exception for ${dayName}`,
-    action: { type: 'seat/resetDay', teamId: team.id, day },
   }
 }
 

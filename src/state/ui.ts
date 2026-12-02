@@ -23,8 +23,6 @@ export interface UiState {
   floorId: Id | null
   /** Plan view: the team being seated, if any. */
   activeTeamId: Id | null
-  /** Plan view: whether seating edits apply to every team day or only to the day shown. */
-  seatScope: 'all' | 'day'
   /** The selected area: inspected in the Plan view, edited in the Floors view. */
   selectedAreaId: Id | null
   /** Plan view: which list the side panel shows. */
@@ -40,7 +38,6 @@ const INITIAL: UiState = {
   day: 'mon',
   floorId: null,
   activeTeamId: null,
-  seatScope: 'all',
   selectedAreaId: null,
   sideTab: 'teams',
   spotlight: null,
@@ -57,18 +54,12 @@ export function getUi(): UiState {
 }
 
 export function setUi(change: Partial<UiState>): void {
-  // "Only on Tuesday" is a choice for the team at hand. The next team starts with its
-  // normal seating again, or a whole team could be seated for one day by accident.
-  const patch: Partial<UiState> =
-    change.activeTeamId !== undefined && change.activeTeamId !== state.activeTeamId && change.seatScope === undefined
-      ? { ...change, seatScope: 'all' }
-      : change
   let changed = false
-  for (const key of Object.keys(patch) as (keyof UiState)[]) {
-    if (patch[key] !== state[key]) changed = true
+  for (const key of Object.keys(change) as (keyof UiState)[]) {
+    if (change[key] !== state[key]) changed = true
   }
   if (!changed) return
-  state = { ...state, ...patch }
+  state = { ...state, ...change }
   for (const listener of [...listeners]) listener()
 }
 

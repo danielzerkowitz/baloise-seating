@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { autoSeat } from '../../domain/autoseat'
 import { findIssues, type Issue } from '../../domain/conflicts'
+import { seatingOn } from '../../domain/model'
 import { reduce } from '../../domain/reducer'
 import type { Project, Team } from '../../domain/types'
 import { exampleTeams, startingProject } from '../../state/seed'
@@ -164,36 +165,33 @@ describe('PlanView with example teams', () => {
 
     // NW 1 has six desks, the team needs eight: the second click takes the two that are left.
     fireEvent.click(areaOnPlan('NW 1'))
-    expect(teamNamed('Policy Admin').seating).toEqual({ 'f4-nw1': 6 })
+    expect(seatingOn(teamNamed('Policy Admin'), 'mon')).toEqual({ 'f4-nw1': 6 })
     fireEvent.click(areaOnPlan('NW 2'))
-    expect(teamNamed('Policy Admin').seating).toEqual({ 'f4-nw1': 6, 'f4-nw2': 2 })
+    expect(seatingOn(teamNamed('Policy Admin'), 'mon')).toEqual({ 'f4-nw1': 6, 'f4-nw2': 2 })
     expect(placingBar('Policy Admin').textContent).toContain('8 of 8 seats')
     expect(screen.getByRole('heading', { name: /^Seated/ }).textContent).toBe('Seated 1')
 
     // A click on an area the team sits in takes its seats there away.
     fireEvent.click(areaOnPlan('NW 1'))
-    expect(teamNamed('Policy Admin').seating).toEqual({ 'f4-nw2': 2 })
+    expect(seatingOn(teamNamed('Policy Admin'), 'mon')).toEqual({ 'f4-nw2': 2 })
 
     fireEvent.click(within(placingBar('Policy Admin')).getByRole('button', { name: 'Done' }))
     expect(getUi().activeTeamId).toBeNull()
     expect(screen.queryByRole('group', { name: /^Seating / })).toBeNull()
   })
 
-  it('seats a team on the shown day only when asked to', () => {
+  it('seats a team on the shown day only: its other days are seated on their own', () => {
     renderPlan()
     fireEvent.click(teamRow('Policy Admin'))
-    fireEvent.click(screen.getByRole('button', { name: 'Only Monday' }))
-    expect(getUi().seatScope).toBe('day')
+    expect(placingBar('Policy Admin').textContent).toContain('on Monday')
+    expect(screen.queryByRole('radiogroup', { name: 'Seat on' })).toBeNull()
 
     fireEvent.click(areaOnPlan('NW 1'))
-    expect(teamNamed('Policy Admin').seating).toEqual({})
-    expect(teamNamed('Policy Admin').daySeating).toEqual({ mon: { 'f4-nw1': 6 } })
-
-    // With an exception on the shown day the scope is fixed; the exception can be dropped.
-    expect(screen.queryByRole('button', { name: 'Only Monday' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Use the normal seating' }))
-    expect(teamNamed('Policy Admin').daySeating).toEqual({})
-    expect(screen.getByRole('button', { name: 'Only Monday' })).toBeTruthy()
+    const admin = teamNamed('Policy Admin')
+    expect(seatingOn(admin, 'mon')).toEqual({ 'f4-nw1': 6 })
+    for (const day of admin.days) {
+      if (day !== 'mon') expect(seatingOn(admin, day)).toEqual({})
+    }
   })
 
   it('says why a click on the plan does nothing', () => {
@@ -254,7 +252,7 @@ describe('PlanView with example teams', () => {
       dataTransfer: { getData: (type: string) => (type === TEAM_DRAG_TYPE ? admin.id : ''), types: [TEAM_DRAG_TYPE] },
     })
     expect(getUi().activeTeamId).toBe(admin.id)
-    expect(teamNamed('Policy Admin').seating).toEqual({ 'f4-nw1': 6 })
+    expect(seatingOn(teamNamed('Policy Admin'), 'mon')).toEqual({ 'f4-nw1': 6 })
   })
 
   it('steps through the teams to seat with N and stops with Escape', () => {
@@ -285,18 +283,18 @@ describe('PlanView with example teams', () => {
 
     // The tool shows a conflict rather than blocking it: seven seats in an area of six.
     fireEvent.click(screen.getByRole('button', { name: 'More: Seats in NW 1' }))
-    expect(teamNamed('Policy Admin').seating).toEqual({ 'f4-nw1': 7 })
+    expect(seatingOn(teamNamed('Policy Admin'), 'mon')).toEqual({ 'f4-nw1': 7 })
     expect(screen.getByText('Over capacity on Monday')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Fewer: Seats in NW 1' }))
     expect(screen.queryByText('Over capacity on Monday')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear seats' }))
-    expect(teamNamed('Policy Admin').seating).toEqual({})
+    expect(seatingOn(teamNamed('Policy Admin'), 'mon')).toEqual({})
     expect(newestToast().textContent).toContain('Cleared the seats of Policy Admin')
     expect((screen.getByRole('button', { name: 'Clear seats' }) as HTMLButtonElement).disabled).toBe(true)
 
     fireEvent.click(within(newestToast()).getByRole('button', { name: 'Undo' }))
-    expect(teamNamed('Policy Admin').seating).toEqual({ 'f4-nw1': 6 })
+    expect(seatingOn(teamNamed('Policy Admin'), 'mon')).toEqual({ 'f4-nw1': 6 })
   })
 
   it('offers the days of a team that is not in on the shown day', async () => {
@@ -381,7 +379,7 @@ describe('PlanView automatic seating', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Seat everyone automatically' }))
 
-    expect(teamNamed('Policy Admin').seating).toEqual({ 'f4-nw1': 6, 'f4-nw2': 2 })
+    expect(seatingOn(teamNamed('Policy Admin'), 'mon')).toEqual({ 'f4-nw1': 6, 'f4-nw2': 2 })
     expect(teamNamed('Risk and Compliance').seating).toEqual({ 'f4-n1': 4 })
     const dialog = screen.getByRole('dialog')
     expect(within(dialog).getByText('Automatic seating')).toBeTruthy()
@@ -409,7 +407,7 @@ describe('PlanView automatic seating', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Keep' }))
     fireEvent.click(screen.getByRole('button', { name: 'Keep' }))
 
-    expect(teamNamed('Policy Admin').seating).toEqual({ 'f4-nw1': 6, 'f4-nw2': 2 })
+    expect(seatingOn(teamNamed('Policy Admin'), 'mon')).toEqual({ 'f4-nw1': 6, 'f4-nw2': 2 })
     expect(screen.queryByText('Automatic seating')).toBeNull()
     // The dialog took the focus with it; it lands in the tray, not nowhere.
     expect(document.activeElement).toBe(teamRow('Risk and Compliance'))
@@ -427,7 +425,7 @@ describe('PlanView automatic seating', () => {
     fireEvent.click(within(placingBar('Policy Admin')).getByRole('button', { name: 'Seat automatically' }))
 
     expect(autoSeat).toHaveBeenCalledWith(before, { teamIds: [admin.id] })
-    expect(teamNamed('Policy Admin').seating).toEqual({ 'f4-nw1': 6, 'f4-nw2': 2 })
+    expect(seatingOn(teamNamed('Policy Admin'), 'mon')).toEqual({ 'f4-nw1': 6, 'f4-nw2': 2 })
     // Only the team that was asked for is taken from the proposal.
     expect(teamNamed('Risk and Compliance').seating).toEqual({})
     expect(newestToast().textContent).toContain('Seated in NW 1 and NW 2 on Floor 4')

@@ -96,14 +96,14 @@ describe('groupIssues: order', () => {
   it('orders rows of one level by their first day, with rows without a day last', () => {
     const rows = groupIssues([
       issue('no-team-days', null, { teamIds: ['alpha'] }),
-      issue('seat-differs', 'fri', { teamIds: ['alpha'] }),
+      issue('off-home-floor', 'fri', { teamIds: ['alpha'] }),
       issue('team-over-seated', 'thu', { teamIds: ['beta'] }),
       // Arrives with Thursday, but its first day turns out to be Monday.
       issue('team-scattered', 'thu', { floorId: 'f1', teamIds: ['gamma'] }),
       issue('team-scattered', 'mon', { floorId: 'f1', teamIds: ['gamma'] }),
     ])
 
-    expect(rows.map((row) => row.rule)).toEqual(['team-scattered', 'team-over-seated', 'seat-differs', 'no-team-days'])
+    expect(rows.map((row) => row.rule)).toEqual(['team-scattered', 'team-over-seated', 'off-home-floor', 'no-team-days'])
   })
 
   it('keeps rows that tie in the order their issues came', () => {

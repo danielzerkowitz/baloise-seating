@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { artsOf, describeSeating, hasDayException } from '../../domain/model'
+import { artsOf, describeSeating, sameSeating, seatingOn } from '../../domain/model'
 import type { TeamPatch } from '../../domain/reducer'
 import { WEEKDAYS, type Id, type Project, type Team } from '../../domain/types'
 import { dispatch } from '../../state/store'
@@ -76,11 +76,12 @@ export function TeamRow(props: {
   const update = (patch: TeamPatch, field: string) =>
     dispatch({ type: 'team/update', id: team.id, patch }, { coalesce: `team-${field}-${team.id}` })
 
-  // "Where" describes the normal seating: that of the first team day without a seating of
-  // its own (or, when every day has its own, simply that of the first day). The days on
-  // which the team sits somewhere else are named next to it.
-  const shownDay = team.days.find((day) => !hasDayException(team, day)) ?? team.days[0]
-  const otherDays = WEEKDAYS.filter((day) => day !== shownDay && hasDayException(team, day))
+  // A team has no fixed place for the week. "Where" describes its first team day; the days
+  // on which it sits somewhere else are named next to it.
+  const shownDay = team.days[0]
+  const otherDays = shownDay
+    ? team.days.filter((day) => !sameSeating(seatingOn(team, day), seatingOn(team, shownDay)))
+    : []
   const where = shownDay ? describeSeating(project, team, shownDay) : ''
   const openOnPlan = () => seatOnPlan(project, team, shownDay)
 

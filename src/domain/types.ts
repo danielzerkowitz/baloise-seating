@@ -188,6 +188,6 @@ export const SCHEMA_VERSION = 2 as const
 
 export const DEFAULT_SETTINGS: Settings = { attendance: 1, reserve: 0 }
 
-/** The seating scope of an edit: the team's seating on every team day, or an exception for
- *  one day. */
+/** The seating scope of an edit: one day, or the seating shared by all team days that have
+ *  none of their own. The planner always edits one day; `all` is for clearing a team. */
 export type SeatingScope = 'all' | Weekday

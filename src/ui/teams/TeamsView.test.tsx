@@ -167,7 +167,7 @@ describe('with the example teams', () => {
     expect(dayCell('Claims Intake', 'Thursday').getAttribute('aria-label')).toBe(
       'Claims Intake, Thursday: planned team day, wanted, 7 of 9 seats',
     )
-    // "Where" is the normal seating; the day that differs is named.
+    // "Where" is the first team day; the day that differs from it is named.
     expect(screen.getByRole('button', { name: 'Floor 4: NW 1' })).toBeTruthy()
     expect(screen.getByText('differs on Thu')).toBeTruthy()
   })

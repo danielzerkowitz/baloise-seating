@@ -49,15 +49,13 @@ export type Action =
   /** Plan `to` instead of `from`. The team keeps the seats it had on `from`; the wishes stay
    *  as they are. */
   | { type: 'team/moveDay'; id: Id; from: Weekday; to: Weekday }
-  /** Give the team `seats` seats in an area (0 removes it from the area). With scope `all`
-   *  this edits the seating used on every team day; with a weekday it edits that day only
-   *  and creates a day exception when needed. In a room (`no-seating`) seats can only be
+  /** Give the team `seats` seats in an area (0 removes it from the area). With a weekday
+   *  as scope, which is what every edit by hand uses, only that day changes; scope `all`
+   *  edits the seating shared by the days that have none of their own. In a room (`no-seating`) seats can only be
    *  taken away: a higher number than the team holds there is refused. */
   | { type: 'seat/set'; teamId: Id; areaId: Id; seats: number; scope: SeatingScope }
-  /** Remove all seats: everywhere (`all`, including day exceptions) or on one day. */
+  /** Remove all seats: on every day (`all`) or on one day. */
   | { type: 'seat/clear'; teamId: Id; scope: SeatingScope }
-  /** Drop a day exception so the day uses the normal seating again. */
-  | { type: 'seat/resetDay'; teamId: Id; day: Weekday }
   /** Replace a team's whole seating (used when applying an automatic proposal). */
   | { type: 'seat/replace'; teamId: Id; seating: Seating; daySeating?: Partial<Record<Weekday, Seating>> }
   /** Put a floor on top of the building; refused when its id or one of its area ids is in
@@ -146,6 +144,12 @@ function cleanSeating(seating: Seating, keep: (areaId: Id) => boolean): Seating 
     }
   }
   return changed ? next : seating
+}
+
+/** A day that becomes a team day starts without seats: a team has no fixed place for the
+ *  week, so where it sits on its other days says nothing about the new one. */
+function unseatedOn(daySeating: Partial<Record<Weekday, Seating>>, day: Weekday): Partial<Record<Weekday, Seating>> {
+  return { ...daySeating, [day]: {} }
 }
 
 /** Keeps a team's seating honest. Returns the same team when nothing had to change.
@@ -434,7 +438,10 @@ export function reduce(project: Project, action: Action): Project {
         let days = team.days
         let daySeating = team.daySeating
         if (action.wish === 'want') {
-          if (!days.includes(action.day)) days = sortDays([...days, action.day])
+          if (!days.includes(action.day)) {
+            days = sortDays([...days, action.day])
+            daySeating = unseatedOn(daySeating, action.day)
+          }
         } else if (action.wish === 'cannot' || previous === 'want') {
           if (days.includes(action.day)) {
             days = days.filter((d) => d !== action.day)
@@ -449,7 +456,13 @@ export function reduce(project: Project, action: Action): Project {
       return updateTeam(project, action.id, (team) => {
         const has = team.days.includes(action.day)
         if (has === action.planned) return team
-        if (action.planned) return { ...team, days: sortDays([...team.days, action.day]) }
+        if (action.planned) {
+          return settleSeating({
+            ...team,
+            days: sortDays([...team.days, action.day]),
+            daySeating: unseatedOn(team.daySeating, action.day),
+          })
+        }
         return settleSeating({
           ...team,
           days: team.days.filter((d) => d !== action.day),
@@ -500,12 +513,6 @@ export function reduce(project: Project, action: Action): Project {
         const current = team.daySeating[day] ?? team.seating
         if (Object.keys(current).length === 0) return team
         return settleSeating({ ...team, daySeating: { ...team.daySeating, [day]: {} } })
-      })
-
-    case 'seat/resetDay':
-      return updateTeam(project, action.teamId, (team) => {
-        const daySeating = withoutDay(team.daySeating, action.day)
-        return daySeating === team.daySeating ? team : { ...team, daySeating }
       })
 
     case 'seat/replace': {

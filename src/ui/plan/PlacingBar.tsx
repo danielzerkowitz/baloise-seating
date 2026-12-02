@@ -1,15 +1,14 @@
 import { useRef } from 'react'
-import { hasDayException, isTeamDay, teamDayStatus } from '../../domain/model'
+import { isTeamDay, teamDayStatus } from '../../domain/model'
 import { WEEKDAY_NAME, type Project, type Team, type Weekday } from '../../domain/types'
-import { dispatch, undoAction } from '../../state/store'
 import { setUi } from '../../state/ui'
 import { IconCheck, IconWand } from '../icons'
-import { Segmented, TeamChip, toast } from '../primitives'
+import { TeamChip } from '../primitives'
 import { PLACING_BAR_ID, seatTeamAutomatically, stopSeating } from './actions'
 
-/** Shown above the plan while a team is being seated: who it is, how far along, and whether
- *  clicks seat the team on every team day or only on the shown one. */
-export function PlacingBar(props: { project: Project; team: Team; day: Weekday; seatScope: 'all' | 'day' }) {
+/** Shown above the plan while a team is being seated: who it is and how far along on the
+ *  shown day. */
+export function PlacingBar(props: { project: Project; team: Team; day: Weekday }) {
   const { project, team, day } = props
   const bar = useRef<HTMLDivElement>(null)
   const weekday = WEEKDAY_NAME[day]
@@ -18,17 +17,6 @@ export function PlacingBar(props: { project: Project; team: Team; day: Weekday; 
 
   /** Some buttons here vanish once they did their work. The focus then stays on the bar. */
   const keepFocus = () => bar.current?.focus()
-
-  const resetDay = () => {
-    dispatch({ type: 'seat/resetDay', teamId: team.id, day })
-    toast(`${team.name} uses its normal seating on ${weekday} again`, undoAction())
-    keepFocus()
-  }
-
-  const scopeOptions = [
-    { value: 'all', label: 'Every team day' },
-    { value: 'day', label: `Only ${weekday}` },
-  ] as const
 
   return (
     <div
@@ -52,28 +40,7 @@ export function PlacingBar(props: { project: Project; team: Team; day: Weekday; 
             </span>
             {complete ? <IconCheck className="plan-icon plan-icon--ok" title="Complete" /> : null}
           </span>
-          {hasDayException(team, day) ? (
-            // The team already sits differently on this day, so clicks can only edit this day.
-            <div className="plan-bar__scope">
-              Different seating on {weekday}
-              <button type="button" className="link" onClick={resetDay}>
-                Use the normal seating
-              </button>
-            </div>
-          ) : (
-            <div className="plan-bar__scope">
-              <span className="muted" aria-hidden="true">
-                Seat on
-              </span>
-              <Segmented
-                small
-                label="Seat on"
-                options={scopeOptions}
-                value={props.seatScope}
-                onChange={(seatScope) => setUi({ seatScope })}
-              />
-            </div>
-          )}
+          <span className="plan-bar__scope muted">on {weekday}</span>
         </>
       ) : (
         <div className="plan-bar__scope">

@@ -3,7 +3,6 @@ import {
   dayLoad,
   dayOccupancy,
   findFloor,
-  hasDayException,
   isSeatable,
   isTeamDay,
   seatingOn,
@@ -17,7 +16,6 @@ import {
   type Floor,
   type Id,
   type Project,
-  type Seating,
   type Team,
   type Weekday,
 } from './types'
@@ -64,8 +62,6 @@ export type IssueRule =
   // ---- notes (info)
   /** On one floor, a team's areas are not next to each other. Per team, floor and day. */
   | 'team-scattered'
-  /** A team sits somewhere else on this day than on its other days (a day exception). Per team and day. */
-  | 'seat-differs'
   /** A team holds more seats than it needs on a day. Per team and day. */
   | 'team-over-seated'
   /** A team with people has no planned team day at all. Per team. */
@@ -86,7 +82,6 @@ export const RULE_SEVERITY: Record<IssueRule, Severity> = {
   'unwanted-day': 'warning',
   'overflow-used': 'warning',
   'team-scattered': 'info',
-  'seat-differs': 'info',
   'team-over-seated': 'info',
   'no-team-days': 'info',
   'off-home-floor': 'info',
@@ -231,7 +226,6 @@ const IDENTIFIED_BY: Record<IssueRule, { floor?: true; area?: true; teams?: true
   'unwanted-day': { teams: true },
   'overflow-used': { teams: true },
   'team-scattered': { floor: true, teams: true },
-  'seat-differs': { teams: true },
   'team-over-seated': { teams: true },
   'no-team-days': { teams: true },
   'off-home-floor': { teams: true },
@@ -375,8 +369,7 @@ function seatsByFloor(project: Project, team: Team, day: Weekday): FloorSeats[] 
 
 /** One team on one of its team days: is it seated (`team-unseated`, `team-short`,
  *  `team-over-seated`), where does it sit (`team-split-floors`, `team-scattered`,
- *  `overflow-used`, `off-home-floor`), and is the day as agreed (`seat-differs`,
- *  `unwanted-day`). */
+ *  `overflow-used`, `off-home-floor`), and is the day as agreed (`unwanted-day`). */
 function teamDayIssues(project: Project, team: Team, day: Weekday): Issue[] {
   const issues: Issue[] = []
   const dayName = WEEKDAY_NAME[day]
@@ -449,27 +442,6 @@ function teamDayIssues(project: Project, team: Team, day: Weekday): Issue[] {
     )
   }
 
-  // A day on which the team holds no seat at all is already listed as "still to seat";
-  // saying that it also "sits somewhere else" would only be noise.
-  if (hasDayException(team, day) && status.seated + status.inNoSeating > 0) {
-    // What the team has on the days without a seating of their own. (The reducer sees to
-    // it that there is such a day; the normal seating itself is the fallback.)
-    const usual = team.seating
-    const own = seatingOn(team, day)
-    const sameAreas = sameKeys(own, usual)
-    // The seat numbers are part of the detail on purpose: an accepted note opens again when
-    // they change.
-    const here = describeSeats(project, own) || 'not seated'
-    const elsewhere = describeSeats(project, usual) || 'not seated'
-    add(
-      'seat-differs',
-      sameAreas
-        ? `${team.name} has a different number of seats on ${dayName}`
-        : `${team.name} sits somewhere else on ${dayName}`,
-      `${dayName}: ${here}. Other days: ${elsewhere}`,
-    )
-  }
-
   if (team.wishes[day] === 'cannot') {
     add(
       'unwanted-day',
@@ -493,23 +465,6 @@ function teamDayIssues(project: Project, team: Team, day: Weekday): Issue[] {
   }
 
   return issues
-}
-
-/** True when two seatings use exactly the same areas (whatever the seat numbers). */
-function sameKeys(a: Seating, b: Seating): boolean {
-  const keys = Object.keys(a)
-  return keys.length === Object.keys(b).length && keys.every((key) => key in b)
-}
-
-/** A seating in words, with its numbers: "Floor 4: 4 in NE 1, 2 in NE 2". Empty when it
- *  holds no seat in an area of the project. */
-function describeSeats(project: Project, seating: Seating): string {
-  const parts: string[] = []
-  for (const floor of project.floors) {
-    const held = floor.areas.filter((area) => (seating[area.id] ?? 0) > 0)
-    if (held.length > 0) parts.push(`${floor.name}: ${held.map((area) => `${seating[area.id]} in ${area.name}`).join(', ')}`)
-  }
-  return parts.join('; ')
 }
 
 /** A day the team asked for that is not planned (`wish-unmet`). It is about the week, not

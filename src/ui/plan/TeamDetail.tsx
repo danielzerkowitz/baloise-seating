@@ -1,16 +1,7 @@
 import type { CSSProperties } from 'react'
 import { teamStyle } from '../../domain/color'
-import { dayOccupancy, isSeatable, isTeamDay, seatsNeeded } from '../../domain/model'
-import { effectiveScope, scopedSeating } from '../../domain/placing'
-import {
-  WEEKDAY_NAME,
-  type Area,
-  type Floor,
-  type Project,
-  type SeatingScope,
-  type Team,
-  type Weekday,
-} from '../../domain/types'
+import { dayOccupancy, isSeatable, isTeamDay, seatingOn, seatsNeeded } from '../../domain/model'
+import { WEEKDAY_NAME, type Area, type Floor, type Project, type Team, type Weekday } from '../../domain/types'
 import { dispatch, undoAction } from '../../state/store'
 import { showOnPlan } from '../../state/ui'
 import { percent, plural } from '../format'
@@ -18,16 +9,14 @@ import { IconWand } from '../icons'
 import { SeverityIcon, Stepper, toast } from '../primitives'
 import { focusTeamRow, seatTeamAutomatically } from './actions'
 
-/** Under the row of the team being seated: the seats it needs and the seats it holds, area
- *  by area, with a stepper to fine-tune each. */
-export function TeamDetail(props: { project: Project; team: Team; day: Weekday; seatScope: 'all' | 'day' }) {
+/** Under the row of the team being seated: the seats it needs and the seats it holds on the
+ *  shown day, area by area, with a stepper to fine-tune each. */
+export function TeamDetail(props: { project: Project; team: Team; day: Weekday }) {
   const { project, team, day } = props
   const weekday = WEEKDAY_NAME[day]
   const inToday = isTeamDay(team, day)
-  // A team that is not in on the shown day has no seating of that day to edit, so its normal
-  // seating is shown instead.
-  const scope: SeatingScope = inToday ? effectiveScope(team, day, props.seatScope) : 'all'
-  const seating = scopedSeating(team, scope)
+  // A team that is not in on the shown day sits nowhere that day: there is nothing to edit.
+  const seating = inToday ? seatingOn(team, day) : {}
   const occupancy = dayOccupancy(project, day)
   const attendance = team.attendance ?? project.settings.attendance
 
@@ -38,12 +27,11 @@ export function TeamDetail(props: { project: Project; team: Team; day: Weekday; 
       if (seats > 0) held.push({ floor, area, seats })
     }
   }
-  // "Clear seats" on the normal seating also drops the day exceptions, so those count too.
-  const hasSeats = scope === 'all' ? held.length > 0 || Object.keys(team.daySeating).length > 0 : held.length > 0
+  const hasSeats = held.length > 0
 
   const setSeats = (area: Area, seats: number) => {
     dispatch(
-      { type: 'seat/set', teamId: team.id, areaId: area.id, seats, scope },
+      { type: 'seat/set', teamId: team.id, areaId: area.id, seats, scope: day },
       { coalesce: `seats-${team.id}-${area.id}` },
     )
     // The line goes away with its last seat. The focus moves to the team's row, not nowhere.
@@ -51,9 +39,8 @@ export function TeamDetail(props: { project: Project; team: Team; day: Weekday; 
   }
 
   const clearSeats = () => {
-    dispatch({ type: 'seat/clear', teamId: team.id, scope })
-    const where = scope === 'all' ? '' : ` on ${WEEKDAY_NAME[scope]}`
-    toast(`Cleared the seats of ${team.name}${where}`, undoAction())
+    dispatch({ type: 'seat/clear', teamId: team.id, scope: day })
+    toast(`Cleared the seats of ${team.name} on ${weekday}`, undoAction())
     focusTeamRow(team.id)
   }
 
@@ -75,7 +62,7 @@ export function TeamDetail(props: { project: Project; team: Team; day: Weekday; 
       {held.length > 0 ? (
         <>
           <h4 className="plan-detail__scope small muted">
-            {scope === 'all' ? 'Normal seating' : `Only on ${WEEKDAY_NAME[scope]}`}
+            On {weekday}
           </h4>
           <ul className="plan-detail__seats">
             {held.map(({ floor, area, seats }) => {

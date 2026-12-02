@@ -10,7 +10,7 @@ import { autoSeat } from './autoseat'
 import { RULE_SEVERITY, findIssues, type Issue, type IssueRule } from './conflicts'
 import { suggestDayMoves } from './dayMoves'
 import { suggestFixes, type Fix } from './fixes'
-import { dayLoad, dayOccupancy, sameSeating, sumSeats, teamDayStatus, type TeamDayStatus } from './model'
+import { dayLoad, dayOccupancy, sameSeating, seatingOn, sumSeats, teamDayStatus, type TeamDayStatus } from './model'
 import { reduce, settleSeating } from './reducer'
 import { area, floor, project, row, team, violations } from './testkit'
 import {
@@ -375,18 +375,18 @@ describe('seats-in-room', () => {
       id: 'seat/set|under|room',
       label: 'Remove these seats',
       explanation: "Takes Underwriting's 3 seats out of Meeting room 4.1",
-      action: { type: 'seat/set', teamId: 'under', areaId: 'room', seats: 0, scope: 'all' },
+      action: { type: 'seat/set', teamId: 'under', areaId: 'room', seats: 0, scope: 'tue' },
     })
     // The conflict is gone; that the team still needs seats was true before as well.
     expect(idsAfter(p, fix)).toEqual(['team-unseated|tue|-|-|under'])
   })
 
-  it('takes them out of the normal seating, so on every day that uses it', () => {
+  it('takes them out on the day of the issue only: every day is seated on its own', () => {
     const p = project([floor4()], [under(3, ['tue', 'thu'], { ne1: 3, room: 1 })])
     expect(ids(findIssues(p))).toEqual(['seats-in-room|tue|-|room|under', 'seats-in-room|thu|-|room|under'])
     const fix = only(fixesFor(p, 'seats-in-room|thu|-|room|under'))
     expect(fix.explanation).toBe("Takes Underwriting's 1 seat out of Meeting room 4.1")
-    expect(idsAfter(p, fix)).toEqual([])
+    expect(idsAfter(p, fix)).toEqual(['seats-in-room|tue|-|room|under'])
   })
 
   it('takes them out of one room at a time', () => {
@@ -402,7 +402,7 @@ describe('seats-in-room', () => {
     expect(idsAfter(p, fix)).toEqual(['seats-in-room|tue|-|room1|under', 'team-short|tue|-|-|under'])
   })
 
-  it('takes them out of the day exception when the team has one on that day', () => {
+  it('takes them out on that day when the team sits elsewhere on its other days', () => {
     const p = project([floor4()], [under(3, ['tue', 'thu'], { ne1: 3 }, { daySeating: { tue: { ne1: 2, room: 1 } } })])
     const fix = only(fixesFor(p, 'seats-in-room|tue|-|room|under'))
     expect(fix.action).toEqual({ type: 'seat/set', teamId: 'under', areaId: 'room', seats: 0, scope: 'tue' })
@@ -556,7 +556,7 @@ describe('team-unseated and team-short', () => {
       explanation: 'Seated in NE 1, NE 2 and NE 3 on Floor 4',
       action: { type: 'seat/replace', teamId: 'claims' },
     })
-    // The normal seating applies on both days, so the fix for Thursday is the same one.
+    // The proposal seats both days, so the fix for Thursday is the same one.
     expect(idsAfter(p, fix)).toEqual([])
     expect(fixesFor(p, 'team-unseated|thu|-|-|claims')).toEqual([fix])
   })
@@ -571,19 +571,12 @@ describe('team-unseated and team-short', () => {
     expect(idsAfter(p, fix)).toEqual([])
   })
 
-  it('offers two ways out of a short day exception: back to the normal seats, or complete it', () => {
+  it('completes a short day for that day only, when the team sits elsewhere on its other days', () => {
     const p = project([floor4()], [claims(4, ['tue', 'thu'], { ne1: 4 }, { daySeating: { thu: { ne3: 2 } } })])
-    const [normal, complete, ...more] = fixesFor(p, 'team-short|thu|-|-|claims')
-    if (!normal || !complete) throw new Error('expected two fixes')
-    expect(more).toEqual([])
-    // The normal seats are free on Thursday, so the exception can simply go.
-    expect(normal.label).toBe('Use the normal seating on Thursday')
-    expect(teamOf(apply(p, normal), 'claims')).toMatchObject({ seating: { ne1: 4 }, daySeating: {} })
-    expect(idsAfter(p, normal)).toEqual([])
-    // Or the exception is completed, for that day only.
+    const complete = only(fixesFor(p, 'team-short|thu|-|-|claims'))
     expect(complete.label).toBe('Seat automatically')
     expect(teamOf(apply(p, complete), 'claims')).toMatchObject({ seating: { ne1: 4 }, daySeating: { thu: { ne3: 4 } } })
-    expect(idsAfter(p, complete)).toEqual(['seat-differs|thu|-|-|claims'])
+    expect(idsAfter(p, complete)).toEqual([])
   })
 
   it('moves seats out of a room on the way', () => {
@@ -772,12 +765,12 @@ describe('team-over-seated', () => {
     const p = project([floor4()], [claims(9, ['tue'], { ne1: 4, ne2: 4, ne3: 3 })])
     const fix = only(fixesFor(p, 'team-over-seated|tue|-|-|claims'))
     expect(fix).toEqual({
-      id: 'batch|claims|all',
+      id: 'batch|claims|tue',
       label: 'Release 2 seats',
       explanation: 'Gives back the seats the team does not need',
       action: {
         type: 'batch',
-        actions: [{ type: 'seat/set', teamId: 'claims', areaId: 'ne3', seats: 1, scope: 'all' }],
+        actions: [{ type: 'seat/set', teamId: 'claims', areaId: 'ne3', seats: 1, scope: 'tue' }],
       },
     })
     expect(teamOf(apply(p, fix), 'claims').seating).toEqual({ ne1: 4, ne2: 4, ne3: 1 })
@@ -797,9 +790,9 @@ describe('team-over-seated', () => {
     expect(fix.action).toEqual({
       type: 'batch',
       actions: [
-        { type: 'seat/set', teamId: 'claims', areaId: 'ne3', seats: 0, scope: 'all' },
-        { type: 'seat/set', teamId: 'claims', areaId: 'ne1', seats: 0, scope: 'all' },
-        { type: 'seat/set', teamId: 'claims', areaId: 'sw2', seats: 2, scope: 'all' },
+        { type: 'seat/set', teamId: 'claims', areaId: 'ne3', seats: 0, scope: 'tue' },
+        { type: 'seat/set', teamId: 'claims', areaId: 'ne1', seats: 0, scope: 'tue' },
+        { type: 'seat/set', teamId: 'claims', areaId: 'sw2', seats: 2, scope: 'tue' },
       ],
     })
     expect(teamOf(apply(p, fix), 'claims').seating).toEqual({ sw1: 4, sw2: 2 })
@@ -807,7 +800,7 @@ describe('team-over-seated', () => {
     expect(idsAfter(p, fix)).toEqual([])
   })
 
-  it('releases them for one day when the team has an exception on that day', () => {
+  it('releases them for that day when the team sits differently on its other days', () => {
     const p = project([floor4()], [claims(4, ['tue', 'thu'], { ne1: 4 }, { daySeating: { tue: { ne1: 4, ne2: 2 } } })])
     const fix = only(fixesFor(p, 'team-over-seated|tue|-|-|claims'))
     expect(fix.id).toBe('batch|claims|tue')
@@ -815,7 +808,7 @@ describe('team-over-seated', () => {
       type: 'batch',
       actions: [{ type: 'seat/set', teamId: 'claims', areaId: 'ne2', seats: 0, scope: 'tue' }],
     })
-    // Tuesday is then like every other day: no exception is left.
+    // Tuesday then has the same seats as Thursday.
     expect(teamOf(apply(p, fix), 'claims')).toMatchObject({ seating: { ne1: 4 }, daySeating: {} })
     expect(idsAfter(p, fix)).toEqual([])
   })
@@ -839,53 +832,8 @@ describe('team-over-seated', () => {
 })
 
 // ---------------------------------------------------------------------------
-// Day exceptions, days and wishes
+// Days and wishes
 // ---------------------------------------------------------------------------
-
-describe('seat-differs', () => {
-  it('offers to use the normal seating on that day', () => {
-    const p = project([floor4()], [claims(4, ['tue', 'thu'], { ne1: 4 }, { daySeating: { tue: { ne2: 4 } } })])
-    const fix = only(fixesFor(p, 'seat-differs|tue|-|-|claims'))
-    expect(fix).toEqual({
-      id: 'seat/resetDay|claims|tue',
-      label: 'Use the normal seating on Tuesday',
-      explanation: 'Drops the exception for Tuesday',
-      action: { type: 'seat/resetDay', teamId: 'claims', day: 'tue' },
-    })
-    expect(teamOf(apply(p, fix), 'claims')).toMatchObject({ seating: { ne1: 4 }, daySeating: {} })
-    expect(idsAfter(p, fix)).toEqual([])
-  })
-
-  it('is offered for the missing seats when the exception is why the team has none on that day', () => {
-    // A day without any seat is listed as "still to seat" only; its first fix is the way back
-    // to the normal seating.
-    const p = project([floor4()], [claims(4, ['tue', 'thu'], { ne1: 4 }, { daySeating: { tue: {} } })])
-    expect(ids(findIssues(p))).toEqual(['team-unseated|tue|-|-|claims'])
-    const first = fixesFor(p, 'team-unseated|tue|-|-|claims')[0]
-    if (!first) throw new Error('no fix offered')
-    expect(first.label).toBe('Use the normal seating on Tuesday')
-    expect(teamOf(apply(p, first), 'claims')).toMatchObject({ seating: { ne1: 4 }, daySeating: {} })
-    expect(idsAfter(p, first)).toEqual([])
-  })
-
-  it('offers nothing when the normal seats are taken on that day', () => {
-    // The exception is there for a reason: Underwriting sits in NE 1 on Tuesday.
-    const p = project(
-      [floor4()],
-      [claims(4, ['tue', 'thu'], { ne1: 4 }, { daySeating: { tue: { ne2: 4 } } }), under(4, ['tue'], { ne1: 4 })],
-    )
-    expect(fixesFor(p, 'seat-differs|tue|-|-|claims')).toEqual([])
-  })
-
-  it('offers nothing when the team would have fewer seats without the exception', () => {
-    // Seated for Tuesday only; the other days have no seats yet.
-    const unseated = project([floor4()], [claims(4, ['tue', 'thu'], {}, { daySeating: { tue: { ne1: 4 } } })])
-    expect(fixesFor(unseated, 'seat-differs|tue|-|-|claims')).toEqual([])
-    // Complete on Tuesday, two seats short on the other days.
-    const short = project([floor4()], [claims(4, ['tue', 'thu'], { ne1: 2 }, { daySeating: { tue: { ne2: 4 } } })])
-    expect(fixesFor(short, 'seat-differs|tue|-|-|claims')).toEqual([])
-  })
-})
 
 describe('wish-unmet', () => {
   const wanting = wishes({ tue: 'want', wed: 'want', thu: 'want' })
@@ -900,7 +848,8 @@ describe('wish-unmet', () => {
       action: { type: 'team/setPlanned', id: 'claims', day: 'tue', planned: true },
     })
     expect(teamOf(apply(p, fix), 'claims').days).toEqual(['tue', 'wed', 'thu'])
-    expect(idsAfter(p, fix)).toEqual([])
+    // The new day starts without seats: seating the team on it is the next step.
+    expect(idsAfter(p, fix)).toEqual(['team-unseated|tue|-|-|claims'])
   })
 
   it('is offered for a team without seats: seating it is the next step, not a reason to wait', () => {
@@ -931,28 +880,19 @@ describe('wish-unmet', () => {
     expect(fixesFor(p, 'wish-unmet|tue|-|-|claims')).toEqual([])
   })
 
-  it('offers nothing when the seats of the team are taken on that day', () => {
+  it('is offered when the seats the team has on its other days are taken on that day: it brings none along', () => {
     const p = project([floor4()], [claims(4, ['thu'], { ne1: 4 }, { wishes: wanting }), under(4, ['tue'], { ne1: 4 })])
-    expect(fixesFor(p, 'wish-unmet|tue|-|-|claims')).toEqual([])
+    const fix = only(fixesFor(p, 'wish-unmet|tue|-|-|claims'))
+    expect(seatingOn(teamOf(apply(p, fix), 'claims'), 'tue')).toEqual({})
+    expect(idsAfter(p, fix)).toContain('team-unseated|tue|-|-|claims')
+    expect(idsAfter(p, fix)).not.toContain('area-over-capacity|tue|-|ne1|-')
   })
 
-  it('offers nothing when its seats would add to an area that is too full already', () => {
-    const p = project(
-      [floor4()],
-      [
-        claims(2, ['thu'], { ne1: 2 }, { wishes: wanting }),
-        under(3, ['tue'], { ne1: 3 }),
-        team('policy', 3, ['tue'], { ne1: 3 }, { name: 'Policy Admin' }),
-      ],
-    )
-    expect(ids(findIssues(p))).toContain('area-over-capacity|tue|-|ne1|-')
-    expect(fixesFor(p, 'wish-unmet|tue|-|-|claims')).toEqual([])
-  })
-
-  it('offers nothing when the team would bring seats in a room along', () => {
+  it('leaves seats in a room on the day they are on', () => {
     const p = project([floor4()], [claims(4, ['thu'], { ne1: 3, room: 1 }, { wishes: wanting })])
     expect(ids(findIssues(p))).toContain('seats-in-room|thu|-|room|claims')
-    expect(fixesFor(p, 'wish-unmet|tue|-|-|claims')).toEqual([])
+    const fix = only(fixesFor(p, 'wish-unmet|tue|-|-|claims'))
+    expect(idsAfter(p, fix)).not.toContain('seats-in-room|tue|-|room|claims')
   })
 })
 
@@ -1031,7 +971,7 @@ describe('suggestFixes in general', () => {
   it('goes by the id of the issue and reads everything else from the project', () => {
     const p = crowded()
     const issue = issueOf(p, crowdedId)
-    const garbled: Issue = { ...issue, rule: 'seat-differs', day: 'fri', areaId: null, teamIds: [], title: '' }
+    const garbled: Issue = { ...issue, rule: 'team-scattered', day: 'fri', areaId: null, teamIds: [], title: '' }
     expect(suggestFixes(p, garbled)).toEqual(suggestFixes(p, issue))
   })
 
@@ -1159,7 +1099,6 @@ describe('a larger mixed project', () => {
       // Notes. Floor 4 has no room for all of Finance on Thursday, and the seats Claims
       // Intake has on its other day are taken then.
       ['off-home-floor|thu|-|-|finance', []],
-      ['seat-differs|thu|-|-|claims', []],
       ['team-over-seated|thu|-|-|broker', ['Release 1 seat']],
       ['team-scattered|thu|4|-|risk', ['Reseat in one place']],
       ['no-team-days|-|-|-|newbies', []],
@@ -1315,8 +1254,8 @@ describe('a team that moves to another day keeps its seats', () => {
   })
 })
 
-describe('"Use the normal seating" for a day without seats', () => {
-  it('is not offered when the normal seating is short itself', () => {
+describe('a day without seats', () => {
+  it('gets no fix when no area has room for the team that day', () => {
     // A has two desks; B has four and is taken on both days. Alpha needs four.
     const p = project(
       [floor('1', [...row(['a'], 2), ...row(['b'], 4, 0.5)])],
@@ -1326,7 +1265,7 @@ describe('"Use the normal seating" for a day without seats', () => {
       ],
     )
     expect(violations(p)).toEqual([])
-    // Going back to the normal seating would leave Alpha two seats short on Tuesday.
+    // The two desks in A would leave Alpha two seats short on Tuesday.
     expect(fixesFor(p, 'team-unseated|tue|-|-|alpha').map((fix) => fix.label)).toEqual([])
   })
 })

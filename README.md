@@ -65,9 +65,9 @@ Three views, in the order you would use them the first time:
    management team) or in neither. Set them up under **Domains and ARTs**; "Seat
    automatically" puts a team next to its ART, or else its domain.
 3. **Plan**: pick a weekday and a floor, pick a team, and click the areas where it should
-   sit. The team gets the same seats on all its team days; switch to "Only Tuesday" to make
-   an exception for one day. "Seat automatically" proposes seats for one team or for
-   everyone.
+   sit. A team has no fixed place for the week: what you click applies to the shown day
+   only, and every team day is seated on its own. "Seat automatically" proposes seats for
+   one team or for everyone.
 
 Floor 4 is included, traced from the supplied drawing: 66 desks in 18 clusters, 32 overflow
 seats, and the meeting rooms and pods marked as no seating. The area names (NW 1, N 2, ...)

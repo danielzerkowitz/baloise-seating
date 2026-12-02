@@ -2,7 +2,7 @@ import { useState, type CSSProperties, type DragEvent } from 'react'
 import { teamStyle } from '../../domain/color'
 import type { Issue } from '../../domain/conflicts'
 import { dayOccupancy, findTeam, floorLoad, freeOnDays, isSeatable, planAspect, type AreaOccupancy } from '../../domain/model'
-import { effectiveScope, placeIntent, scopedDays, type PlaceIntent } from '../../domain/placing'
+import { placeIntent, type PlaceIntent } from '../../domain/placing'
 import { WEEKDAY_NAME, type Area, type Floor, type Id, type Project, type Team, type Weekday } from '../../domain/types'
 import type { Spotlight } from '../../state/ui'
 import { Paper, Sheet, cx, rectStyle } from './Sheet'
@@ -20,9 +20,8 @@ export interface SeatingSheetProps {
   day: Weekday
   issues: readonly Issue[]
   /** The team being seated. Its seats stand out, every area shows how many seats are free
-   *  for this team on its days, and previews what a click does. */
+   *  for this team on the shown day, and previews what a click does. */
   activeTeamId?: Id | null
-  seatScope?: 'all' | 'day'
   /** A team to make stand out without seating it (pointing at its row). */
   emphasisTeamId?: Id | null
   selectedAreaId?: Id | null
@@ -82,9 +81,8 @@ export function SeatingSheet(props: SeatingSheetProps) {
   const occupancy = dayOccupancy(project, day)
   const aspect = planAspect(floor)
   const active = readOnly ? undefined : findTeam(project, props.activeTeamId)
-  const scope = props.seatScope ?? 'all'
   const spotlight = props.spotlight ?? null
-  const activeDays = active && active.days.includes(day) ? scopedDays(active, effectiveScope(active, day, scope)) : []
+  const activeIsIn = active !== undefined && active.days.includes(day)
   const emphasisId = active?.id ?? (readOnly ? null : (props.emphasisTeamId ?? null))
 
   const flagged = new Set<Id>()
@@ -109,11 +107,9 @@ export function SeatingSheet(props: SeatingSheetProps) {
       free: area.capacity - used,
       conflict,
       horizontal: area.rect.w * aspect >= area.rect.h,
-      intent: active ? placeIntent(project, active, area, day, scope) : null,
+      intent: active ? placeIntent(project, active, area, day) : null,
       freeForActive:
-        active && activeDays.length > 0 && isSeatable(area.kind)
-          ? freeOnDays(project, area.id, activeDays, active.id)
-          : null,
+        active && activeIsIn && isSeatable(area.kind) ? freeOnDays(project, area.id, [day], active.id) : null,
       mine: active !== undefined && teams.some((t) => t.team.id === active.id),
       spot:
         spotlight !== null &&

@@ -106,7 +106,6 @@ const IN_THE_ID: Record<IssueRule, readonly [boolean, boolean, boolean]> = {
   'unwanted-day': [false, false, true],
   'overflow-used': [false, false, true],
   'team-scattered': [true, false, true],
-  'seat-differs': [false, false, true],
   'team-over-seated': [false, false, true],
   'no-team-days': [false, false, true],
   'off-home-floor': [false, false, true],
@@ -808,145 +807,6 @@ describe('off-home-floor', () => {
   })
 })
 
-// ---------------------------------------------------------------------------
-// Day exceptions
-// ---------------------------------------------------------------------------
-
-describe('seat-differs and day exceptions', () => {
-  it('notes a day on which a team sits somewhere else', () => {
-    const twoRows = floor('4', [...deskRow('ne', 2, 4), ...deskRow('se', 2, 4, 0.6)])
-    const p = project(
-      [twoRows],
-      [claims(8, ['tue', 'thu'], { ne1: 4, ne2: 4 }, { daySeating: { tue: { se1: 4, se2: 4 } } })],
-    )
-    expect(violations(p)).toEqual([])
-    expect(findIssues(p)).toEqual([
-      anIssue(
-        'seat-differs|tue|4|-|claims',
-        'info',
-        'Claims Intake sits somewhere else on Tuesday',
-        'Tuesday: Floor 4: 4 in SE 1, 4 in SE 2. Other days: Floor 4: 4 in NE 1, 4 in NE 2',
-      ),
-    ])
-  })
-
-  it('counts a team at its exception on that day, and not at its normal seats', () => {
-    const p = project(
-      [floor4()],
-      [
-        // Normally in NE 1, on Tuesday in NE 2.
-        claims(4, ['tue', 'thu'], { ne1: 4 }, { daySeating: { tue: { ne2: 4 } } }),
-        team('under', 4, ['tue', 'thu'], { ne1: 4 }, { name: 'Underwriting' }),
-        team('policy', 4, ['tue'], { ne2: 4 }, { name: 'Policy Admin' }),
-      ],
-    )
-    expect(violations(p)).toEqual([])
-    expect(ofRule(p, 'area-over-capacity')).toEqual([
-      anIssue(
-        'area-over-capacity|tue|4|ne2|claims+policy',
-        'error',
-        'NE 2 is over capacity on Tuesday',
-        '8 seats taken, 4 available. Claims Intake 4, Policy Admin 4',
-      ),
-      anIssue(
-        'area-over-capacity|thu|4|ne1|claims+under',
-        'error',
-        'NE 1 is over capacity on Thursday',
-        '8 seats taken, 4 available. Claims Intake 4, Underwriting 4',
-      ),
-    ])
-  })
-
-  it('counts a team nowhere on days that are not its team days', () => {
-    const sharedDesks = project(
-      [floor4()],
-      [claims(4, ['tue'], { ne1: 4 }), team('under', 4, ['wed'], { ne1: 4 }, { name: 'Underwriting' })],
-    )
-    expect(findIssues(sharedDesks)).toEqual([])
-
-    // An exception left behind on a day that is no team day holds no seats either.
-    const leftBehind = project([floor4()], [claims(4, ['tue'], { ne1: 4 }, { daySeating: { wed: { ne2: 9 } } })])
-    expect(findIssues(leftBehind)).toEqual([])
-  })
-
-  it('takes an empty exception as "not seated on that day", and on that day only', () => {
-    const p = project([floor4()], [claims(4, ['tue', 'thu'], { ne1: 4 }, { daySeating: { tue: {} } })])
-    expect(violations(p)).toEqual([])
-    // Only the to-do: "sits somewhere else" is not said about a day without any seat.
-    expect(findIssues(p)).toEqual([
-      anIssue('team-unseated|tue|-|-|claims', 'todo', 'Claims Intake has no seats on Tuesday', 'Needs 4 seats'),
-    ])
-  })
-
-  it('says so when the other days have no seats', () => {
-    const p = project([floor4()], [claims(4, ['tue', 'thu'], {}, { daySeating: { tue: { ne1: 4 } } })])
-    expect(findIssues(p)).toEqual([
-      anIssue('team-unseated|thu|-|-|claims', 'todo', 'Claims Intake has no seats on Thursday', 'Needs 4 seats'),
-      anIssue(
-        'seat-differs|tue|4|-|claims',
-        'info',
-        'Claims Intake sits somewhere else on Tuesday',
-        'Tuesday: Floor 4: 4 in NE 1. Other days: not seated',
-      ),
-    ])
-  })
-
-  it('says "a different number of seats" when the areas are the same and only the numbers differ', () => {
-    // Normally 4 in NE 1 and 4 in NE 2; on Thursday 6 and 2 in the same two areas.
-    const p = project(
-      [floor4()],
-      [claims(8, ['tue', 'thu'], { ne1: 4, ne2: 4 }, { daySeating: { thu: { ne1: 6, ne2: 2 } } })],
-    )
-    expect(ofRule(p, 'seat-differs')).toEqual([
-      anIssue(
-        'seat-differs|thu|4|-|claims',
-        'info',
-        'Claims Intake has a different number of seats on Thursday',
-        'Thursday: Floor 4: 6 in NE 1, 2 in NE 2. Other days: Floor 4: 4 in NE 1, 4 in NE 2',
-      ),
-    ])
-  })
-
-  it('opens an accepted note again when only the numbers behind it change', () => {
-    const before = project(
-      [floor4()],
-      [claims(8, ['tue', 'thu'], { ne1: 4, ne2: 4 }, { daySeating: { thu: { ne1: 6, ne2: 2 } } })],
-    )
-    const [note] = ofRule(before, 'seat-differs')
-    if (!note) throw new Error('no note')
-    const accepted: Project = { ...before, accepted: { [note.id]: { note: 'agreed', detail: note.detail } } }
-    expect(isAccepted(accepted, note)).toBe(true)
-    // Thursday shifts further: 7 and 1. Same areas, same id, other numbers.
-    const after: Project = {
-      ...accepted,
-      teams: accepted.teams.map((t) => ({ ...t, daySeating: { thu: { ne1: 7, ne2: 1 } } })),
-    }
-    const [shifted] = ofRule(after, 'seat-differs')
-    if (!shifted) throw new Error('no note')
-    expect(shifted.id).toBe(note.id)
-    expect(isAccepted(after, shifted)).toBe(false)
-  })
-
-  it('describes seats on several floors and shows the first of them', () => {
-    const p = project(
-      [floor3(), floor4()],
-      [claims(8, ['mon', 'tue'], { ne1: 4, ne2: 4 }, { daySeating: { mon: { sw1: 4, ne1: 4 } } })],
-    )
-    expect(ofRule(p, 'seat-differs')).toEqual([
-      anIssue(
-        'seat-differs|mon|3|-|claims',
-        'info',
-        'Claims Intake sits somewhere else on Monday',
-        'Monday: Floor 3: 4 in SW 1; Floor 4: 4 in NE 1. Other days: Floor 4: 4 in NE 1, 4 in NE 2',
-      ),
-    ])
-  })
-})
-
-// ---------------------------------------------------------------------------
-// Days and wishes
-// ---------------------------------------------------------------------------
-
 describe('unwanted-day', () => {
   it('warns about a planned day on which the team cannot come', () => {
     const p = project(
@@ -1083,7 +943,7 @@ describe('the order of the issues', () => {
         team('gus', 1, ['wed'], {}, { homeFloorId: '3' }),
         team('hal', 1, ['wed'], {}, { homeFloorId: '3' }),
         team('ira', 2, ['wed'], { a: 1 }),
-        // Thursday: three notes about the same team on the same floor.
+        // Thursday: two notes about the same team on the same floor.
         team('jo', 1, ['thu', 'fri'], { m: 1 }, { homeFloorId: '4', daySeating: { thu: { z: 2 } } }),
         // A wish for Monday that is not met, and Thursday planned against the team's word.
         team('kim', 2, ['thu'], { n: 2 }, { wishes: wishes({ mon: 'want', thu: 'cannot' }) }),
@@ -1114,7 +974,6 @@ describe('the order of the issues', () => {
       'unwanted-day|thu|4|-|kim',
       // Notes. Same day, floor and team: by rule name.
       'off-home-floor|thu|3|-|jo',
-      'seat-differs|thu|3|-|jo',
       'team-over-seated|thu|3|-|jo',
       // Not tied to a day: last.
       'no-team-days|-|-|-|lee',
@@ -1262,7 +1121,6 @@ describe('a larger mixed project', () => {
     ])
     expect(idsOf('info')).toEqual([
       'off-home-floor|thu|3|-|finance',
-      'seat-differs|thu|4|-|claims',
       'team-over-seated|thu|4|-|broker',
       'team-scattered|thu|4|-|risk',
       'no-team-days|-|-|-|newbies',
@@ -1756,12 +1614,6 @@ describe('on the real floor 4', () => {
         'NE 3, NE 4 / SE 5',
       ),
       anIssue(
-        'seat-differs|thu|floor-4|-|claims',
-        'info',
-        'Claims Intake sits somewhere else on Thursday',
-        'Thursday: Floor 4: 4 in SW 1, 2 in SW 2, 2 in SW 3, 1 in SW 4. Other days: Floor 4: 4 in NE 1, 2 in NE 2, 3 in NE 3',
-      ),
-      anIssue(
         'team-scattered|thu|floor-4|-|portal',
         'info',
         'Customer Portal sits in 2 separate places on Floor 4 on Thursday',
@@ -1773,7 +1625,7 @@ describe('on the real floor 4', () => {
 
   it('follows the rules of form and adds up', () => {
     expectWellFormed(p, issues)
-    expect(summarizeIssues(p, issues)).toEqual({ conflicts: 2, teamsToSeat: 3, warnings: 5, notes: 6, accepted: 0 })
+    expect(summarizeIssues(p, issues)).toEqual({ conflicts: 2, teamsToSeat: 3, warnings: 5, notes: 5, accepted: 0 })
     expect(worstSeverity(issues, { day: 'tue' })).toBe('error')
     expect(worstSeverity(issues, { day: 'thu' })).toBe('warning')
     expect(worstSeverity(issues, { areaId: 'f4-ne3' })).toBe('error')

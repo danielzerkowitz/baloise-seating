@@ -17,20 +17,20 @@ import { nextTeamToSeat } from './trayLists'
 // Seating by hand
 // ---------------------------------------------------------------------------
 
-/** What a click on an area does while a team is being seated: gives the team seats there, or
- *  takes its seats there away. A click that cannot do anything says why. */
+/** What a click on an area does while a team is being seated: gives the team seats there on
+ *  the shown day, or takes its seats there away. A click that cannot do anything says why. */
 export function placeTeam(teamId: Id, areaId: Id): void {
   const project = getProject()
-  const { day, seatScope } = getUi()
+  const { day } = getUi()
   const team = findTeam(project, teamId)
   const area = indexAreas(project).get(areaId)?.area
   if (!team || !area) return
-  const intent = placeIntent(project, team, area, day, seatScope)
+  const intent = placeIntent(project, team, area, day)
   if (intent.type === 'blocked') {
-    toast(blockedMessage(team, area, intent.reason))
+    toast(blockedMessage(team, area, day, intent.reason))
     return
   }
-  const action = placeAction(project, team, area, day, seatScope)
+  const action = placeAction(project, team, area, day)
   if (action) dispatch(action)
 }
 

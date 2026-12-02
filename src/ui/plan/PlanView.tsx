@@ -101,7 +101,7 @@ export function PlanView() {
       <section className="plan-canvas" aria-label="Plan">
         <DayStrip project={project} issues={issues} day={ui.day} />
         {activeTeam ? (
-          <PlacingBar project={project} team={activeTeam} day={ui.day} seatScope={ui.seatScope} />
+          <PlacingBar project={project} team={activeTeam} day={ui.day} />
         ) : null}
         {floor ? (
           <>
@@ -127,7 +127,6 @@ export function PlanView() {
                 day={ui.day}
                 issues={issues}
                 activeTeamId={activeTeam?.id ?? null}
-                seatScope={ui.seatScope}
                 emphasisTeamId={emphasisTeamId}
                 selectedAreaId={ui.selectedAreaId}
                 spotlight={ui.spotlight}
@@ -176,7 +175,6 @@ export function PlanView() {
               issues={issues}
               day={ui.day}
               activeTeamId={activeTeam?.id ?? null}
-              seatScope={ui.seatScope}
               onEmphasis={emphasize}
               onSeatEveryone={() => setAutoSeatReport(seatEveryoneAutomatically())}
             />

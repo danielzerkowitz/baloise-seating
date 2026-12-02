@@ -95,7 +95,6 @@ interface ListProps {
   issues: readonly Issue[]
   day: Weekday
   activeTeamId: Id | null
-  seatScope: 'all' | 'day'
   onEmphasis: Emphasize
 }
 
@@ -113,7 +112,7 @@ function TeamList(props: ListProps & { entries: readonly TrayEntry[] }) {
             onEmphasis={props.onEmphasis}
           />
           {entry.team.id === activeTeamId ? (
-            <TeamDetail project={project} team={entry.team} day={day} seatScope={props.seatScope} />
+            <TeamDetail project={project} team={entry.team} day={day} />
           ) : null}
         </li>
       ))}
@@ -166,7 +165,6 @@ export function TeamTray(props: ListProps & { onSeatEveryone: () => void }) {
     issues: props.issues,
     day,
     activeTeamId,
-    seatScope: props.seatScope,
     onEmphasis: props.onEmphasis,
   }
 
