@@ -93,10 +93,10 @@ describe('PlanView without teams', () => {
     expect(screen.getByRole('button', { name: 'Add teams' })).toBeTruthy()
     expect(dayButton('Monday').getAttribute('aria-pressed')).toBe('true')
     expect(dayButton('Friday').getAttribute('aria-pressed')).toBe('false')
-    expect(dayButton('Monday').getAttribute('aria-label')).toBe('Monday: 0 seats needed, 66 desks, 66 free')
+    expect(dayButton('Monday').getAttribute('aria-label')).toBe('Monday: 0 of 98 seats assigned, 98 free')
     const floorButton = screen.getByRole('button', { name: 'Floor 4, 0 of 66 desks taken on Monday' })
     expect(floorButton.getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByText('0 teams, 0 seats needed')).toBeTruthy()
+    expect(screen.getByText('0 teams, 0 seats assigned')).toBeTruthy()
     expect(screen.queryByRole('group', { name: /^Seating / })).toBeNull()
   })
 
@@ -128,19 +128,21 @@ describe('PlanView with example teams', () => {
     expect(screen.queryByRole('heading', { name: /^Seated/ })).toBeNull()
     expect(screen.getByText('Not in on Monday')).toBeTruthy()
     expect(teamRow('Policy Admin').getAttribute('aria-label')).toBe('Policy Admin, Non-Life, Policy ART, 0 of 8 seats')
-    expect(screen.getByText('2 teams, 14 seats needed')).toBeTruthy()
+    expect(screen.getByText('2 teams, 0 seats assigned')).toBeTruthy()
   })
 
   it('shows how full each day is and switches the day', () => {
     renderPlan()
 
-    // Tuesday is too popular on purpose: 69 seats for 66 desks.
-    expect(dayButton('Tuesday').getAttribute('aria-label')).toBe(
-      'Tuesday: 69 seats needed, 66 desks, needs overflow seats',
-    )
-    // Needing overflow seats is a warning, not a conflict: the meter is marked for amber.
-    expect(dayButton('Tuesday').querySelector('.plan-day__meter--warning')).not.toBeNull()
-    expect(dayButton('Monday').querySelector('.plan-day__meter--warning')).toBeNull()
+    // Tuesday is too popular on purpose: 69 seats needed for 66 desks. The plan does not
+    // judge that: it counts the seats that are assigned against the seats in the building.
+    expect(dayButton('Tuesday').getAttribute('aria-label')).toBe('Tuesday: 0 of 98 seats assigned, 98 free')
+    // Six of the eight people of Policy Admin are seated, on Monday only.
+    const admin = teamNamed('Policy Admin')
+    act(() => dispatch({ type: 'seat/set', teamId: admin.id, areaId: 'f4-nw1', seats: 6, scope: 'mon' }))
+    expect(dayButton('Monday').getAttribute('aria-label')).toBe('Monday: 6 of 98 seats assigned, 92 free')
+    expect(dayButton('Tuesday').getAttribute('aria-label')).toBe('Tuesday: 0 of 98 seats assigned, 98 free')
+    expect(screen.getByText('2 teams, 6 seats assigned')).toBeTruthy()
     fireEvent.click(dayButton('Tuesday'))
     expect(getUi().day).toBe('tue')
     expect(screen.getByRole('heading', { name: /^To seat/ }).textContent).toBe('To seat 8')
@@ -487,7 +489,7 @@ describe('PlanView with conflicts', () => {
     renderPlan()
 
     expect(dayButton('Monday').getAttribute('aria-label')).toBe(
-      'Monday: 14 seats needed, 66 desks, 52 free, 1 conflict, 1 team to seat',
+      'Monday: 0 of 98 seats assigned, 98 free, 1 conflict, 1 team to seat',
     )
     expect(within(dayButton('Monday')).getByText('1 conflict')).toBeTruthy()
     expect(within(dayButton('Monday')).getByText('1 to seat')).toBeTruthy()

@@ -4,40 +4,27 @@ import { dayLoad, type DayLoad } from '../../domain/model'
 import { WEEKDAYS, WEEKDAY_NAME, WEEKDAY_SHORT, type Id, type Project, type Weekday } from '../../domain/types'
 import { setUi } from '../../state/ui'
 import { plural } from '../format'
-import { IconError, IconWarning } from '../icons'
+import { IconError } from '../icons'
 import { Meter } from '../primitives'
 
-/** How the seats needed on a day compare with the building, in a few words. */
-function dayStatusText(load: DayLoad): string {
-  switch (load.level) {
-    case 'fits':
-      return `${load.plannableDesks - load.needed} free`
-    case 'reserve':
-      return 'eats into the reserve'
-    case 'overflow':
-      return 'needs overflow seats'
-    case 'over':
-      return `${load.needed - load.capacity.desks - load.capacity.overflow} short`
-  }
+/* The plan counts what is placed: the seats assigned on a day against the seats the
+   building has. Whether every team could come in at full strength is a question for Teams
+   and days; a day planned with fewer people on purpose is not a warning here. */
+
+/** Desks and overflow seats together: everything a team can be given. */
+function seatsAvailable(load: DayLoad): number {
+  return load.capacity.desks + load.capacity.overflow
 }
 
-/** The day fits, but not the way it should: it eats into the reserve or needs overflow
- *  seats. A warning, where a day that cannot fit at all is a conflict. */
-function isWarning(load: DayLoad): boolean {
-  return load.level === 'reserve' || load.level === 'overflow'
+/** How the seats assigned on a day compare with the building, in a few words. */
+function dayStatusText(load: DayLoad): string {
+  const free = seatsAvailable(load) - load.assigned
+  return free >= 0 ? `${free} free` : `${-free} over`
 }
 
 function DayStatus({ load }: { load: DayLoad }) {
   const text = dayStatusText(load)
-  if (isWarning(load)) {
-    return (
-      <span className="plan-day__status plan-day__status--warning">
-        <IconWarning className="plan-icon" />
-        {text}
-      </span>
-    )
-  }
-  if (load.level === 'over') {
+  if (load.assigned > seatsAvailable(load)) {
     return (
       <span className="plan-day__status plan-day__status--over">
         <IconError className="plan-icon" />
@@ -77,9 +64,9 @@ export function DayStrip(props: { project: Project; issues: readonly Issue[]; da
       {WEEKDAYS.map((day, index) => {
         const load = dayLoad(project, day)
         const { conflicts, teamsToSeat } = dayCounts(issues, day)
+        const available = seatsAvailable(load)
         const label = [
-          `${WEEKDAY_NAME[day]}: ${plural(load.needed, 'seat')} needed`,
-          plural(load.plannableDesks, 'desk'),
+          `${WEEKDAY_NAME[day]}: ${load.assigned} of ${plural(available, 'seat')} assigned`,
           dayStatusText(load),
           conflicts > 0 ? plural(conflicts, 'conflict') : null,
           teamsToSeat > 0 ? `${plural(teamsToSeat, 'team')} to seat` : null,
@@ -108,14 +95,11 @@ export function DayStrip(props: { project: Project; issues: readonly Issue[]; da
             <span className="plan-day__name plan-day__name--full">{WEEKDAY_NAME[day]}</span>
             <span className="plan-day__name plan-day__name--short">{WEEKDAY_SHORT[day]}</span>
             <span className="plan-day__load">
-              <span className="plan-day__needed sign">{load.needed}</span>
-              <span className="plan-day__of muted">of {plural(load.plannableDesks, 'desk')}</span>
+              <span className="plan-day__needed sign">{load.assigned}</span>
+              <span className="plan-day__of muted">of {plural(available, 'seat')}</span>
             </span>
-            {/* The meter hatches once more seats are needed than may be planned. Only a day
-                that cannot fit at all is a conflict; until then plan.css makes the hatching
-                the amber of a warning. */}
-            <span className={isWarning(load) ? 'plan-day__meter plan-day__meter--warning' : 'plan-day__meter'}>
-              <Meter value={load.needed} max={load.plannableDesks} />
+            <span className="plan-day__meter">
+              <Meter value={load.assigned} max={available} />
             </span>
             <DayStatus load={load} />
             {/* Always there, also empty: its line is kept free so the plan below does not jump

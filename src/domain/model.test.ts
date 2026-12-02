@@ -668,11 +668,12 @@ describe('dayLoad', () => {
       people: 13,
       needed: 13,
       seated: 11,
+      assigned: 11,
       capacity: { desks: 20, overflow: 3 },
       plannableDesks: 20,
       level: 'fits',
     })
-    expect(dayLoad(p, 'wed')).toMatchObject({ teams: 1, people: 4, needed: 4, seated: 4 })
+    expect(dayLoad(p, 'wed')).toMatchObject({ teams: 1, people: 4, needed: 4, seated: 4, assigned: 4 })
     expect(dayLoad(p, 'fri')).toMatchObject({ teams: 0, people: 0, needed: 0, seated: 0, level: 'fits' })
   })
 

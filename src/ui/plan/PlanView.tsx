@@ -152,7 +152,7 @@ export function PlanView() {
         <div className="plan-side__header">
           <h2 className="subtitle">{WEEKDAY_NAME[ui.day]}</h2>
           <p className="muted small">
-            {plural(load.teams, 'team')}, {plural(load.needed, 'seat')} needed
+            {plural(load.teams, 'team')}, {plural(load.assigned, 'seat')} assigned
           </p>
           <div className="plan-side__tabs">
             <Segmented

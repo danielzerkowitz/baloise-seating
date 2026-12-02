@@ -194,23 +194,11 @@
   display: block;
 }
 
-/* A meter hatches in the conflict colours whenever it is over. A day that eats into the
-   reserve or needs overflow seats is over the desks to plan with, but it is a warning, not a
-   conflict: for its meter those colours are re-pointed to the warning's. */
-.plan-day__meter--warning {
-  --conflict: var(--warning);
-  --conflict-ink: var(--warning-ink);
-}
-
 .plan-day__status {
   display: flex;
   align-items: center;
   gap: var(--s-1);
   font-size: var(--text-sm);
-}
-
-.plan-day__status--warning {
-  color: var(--warning-ink);
 }
 
 .plan-day__status--over {
