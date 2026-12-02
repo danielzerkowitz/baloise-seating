@@ -7,16 +7,16 @@ import { plural } from '../format'
 import { IconError } from '../icons'
 import { Meter } from '../primitives'
 
-/* The plan counts what is placed: the seats assigned on a day against the seats the
-   building has. Whether every team could come in at full strength is a question for Teams
-   and days; a day planned with fewer people on purpose is not a warning here. */
+/* The plan counts what is placed: the desks assigned on a day against the desks the
+   building has, as the floors do. Overflow seats are left out on both sides. Whether every
+   team could come in at full strength is a question for Teams and days; a day planned with
+   fewer people on purpose is not a warning here. */
 
-/** Desks and overflow seats together: everything a team can be given. */
 function seatsAvailable(load: DayLoad): number {
-  return load.capacity.desks + load.capacity.overflow
+  return load.capacity.desks
 }
 
-/** How the seats assigned on a day compare with the building, in a few words. */
+/** How the desks assigned on a day compare with the building, in a few words. */
 function dayStatusText(load: DayLoad): string {
   const free = seatsAvailable(load) - load.assigned
   return free >= 0 ? `${free} free` : `${-free} over`
@@ -66,7 +66,7 @@ export function DayStrip(props: { project: Project; issues: readonly Issue[]; da
         const { conflicts, teamsToSeat } = dayCounts(issues, day)
         const available = seatsAvailable(load)
         const label = [
-          `${WEEKDAY_NAME[day]}: ${load.assigned} of ${plural(available, 'seat')} assigned`,
+          `${WEEKDAY_NAME[day]}: ${load.assigned} of ${plural(available, 'desk')} assigned`,
           dayStatusText(load),
           conflicts > 0 ? plural(conflicts, 'conflict') : null,
           teamsToSeat > 0 ? `${plural(teamsToSeat, 'team')} to seat` : null,
@@ -96,7 +96,7 @@ export function DayStrip(props: { project: Project; issues: readonly Issue[]; da
             <span className="plan-day__name plan-day__name--short">{WEEKDAY_SHORT[day]}</span>
             <span className="plan-day__load">
               <span className="plan-day__needed sign">{load.assigned}</span>
-              <span className="plan-day__of muted">of {plural(available, 'seat')}</span>
+              <span className="plan-day__of muted">of {plural(available, 'desk')}</span>
             </span>
             <span className="plan-day__meter">
               <Meter value={load.assigned} max={available} />

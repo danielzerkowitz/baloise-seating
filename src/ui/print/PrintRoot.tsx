@@ -105,14 +105,13 @@ function WeekPage(props: { project: Project; foot: ReactNode }) {
         <tfoot>
           <tr className="print-row">
             <td colSpan={5}>
-              <span className="print-total">Seats assigned</span>
+              <span className="print-total">Desks assigned</span>
             </td>
             {WEEKDAYS.map((day) => {
               const load = dayLoad(project, day)
               return (
                 <td key={day}>
-                  <span className="sign print-number">{load.assigned}</span> of{' '}
-                  {plural(load.capacity.desks + load.capacity.overflow, 'seat')}
+                  <span className="sign print-number">{load.assigned}</span> of {plural(load.capacity.desks, 'desk')}
                 </td>
               )
             })}

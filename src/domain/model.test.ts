@@ -677,6 +677,11 @@ describe('dayLoad', () => {
     expect(dayLoad(p, 'fri')).toMatchObject({ teams: 0, people: 0, needed: 0, seated: 0, level: 'fits' })
   })
 
+  it('counts the desks that are assigned, not the overflow seats', () => {
+    const p = plan([team('alpha', 6, ['tue'], { a1: 4, bench: 2 })])
+    expect(dayLoad(p, 'tue')).toMatchObject({ seated: 6, assigned: 4 })
+  })
+
   it('needs seats according to the attendance, but counts all the people', () => {
     const p = plan([team('alpha', 10, ['tue']), team('beta', 10, ['tue'], {}, { attendance: 1 })], { attendance: 0.5 })
     expect(dayLoad(p, 'tue')).toMatchObject({ people: 20, needed: 15 })

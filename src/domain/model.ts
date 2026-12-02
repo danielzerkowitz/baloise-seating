@@ -310,8 +310,9 @@ export interface DayLoad {
   needed: number
   /** Of the needed seats, how many are placed (a team never counts for more than it needs). */
   seated: number
-  /** Seats held in desk and overflow areas on this day, by whoever holds them. What the
-   *  plan counts: a day may be planned with fewer people than its teams have on purpose. */
+  /** Desks held on this day, by whoever holds them: the sum of the floors' `usedDesks`.
+   *  What the plan counts against the desks in the building: a day may be planned with
+   *  fewer people than its teams have on purpose. Overflow seats are left out. */
   assigned: number
   /** Desk and overflow capacity of the whole building. */
   capacity: Capacity
@@ -356,7 +357,7 @@ export const dayLoad: (project: Project, day: Weekday) => DayLoad = cachedPerPro
   }
   let assigned = 0
   for (const occ of dayOccupancy(project, day).values()) {
-    if (isSeatable(occ.area.kind)) assigned += occ.used
+    if (occ.area.kind === 'desks') assigned += occ.used
   }
   const capacity = projectCapacity(project)
   const plannable = plannableDesks(project)

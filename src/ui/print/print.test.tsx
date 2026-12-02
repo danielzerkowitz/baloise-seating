@@ -267,12 +267,12 @@ describe('PrintRoot', () => {
     if (!team || !total) throw new Error('The table has too few rows')
     expect(cells(team)).toEqual(['Alpha', 'Non-Life', 'Claims ART', '4', '4', '', 'Floor 4: NE 1', '', 'not seated', ''])
     expect(cells(total)).toEqual([
-      'Seats assigned',
-      '0 of 98 seats',
-      '4 of 98 seats',
-      '0 of 98 seats',
-      '0 of 98 seats',
-      '0 of 98 seats',
+      'Desks assigned',
+      '0 of 66 desks',
+      '4 of 66 desks',
+      '0 of 66 desks',
+      '0 of 66 desks',
+      '0 of 66 desks',
     ])
   })
 
