@@ -9,6 +9,7 @@ import { Assumptions } from './Assumptions'
 import { Legend } from './Legend'
 import { OrgDialog } from './OrgDialog'
 import { PasteTeamsDialog } from './PasteTeamsDialog'
+import { TeamOrgDialog } from './TeamOrgDialog'
 import { TeamNotesDialog } from './TeamNotesDialog'
 import { TeamsTable } from './TeamsTable'
 import { addExampleTeams, removeAllTeams } from './teamActions'
@@ -23,6 +24,7 @@ export function TeamsView() {
   const [pasteOpen, setPasteOpen] = useState(false)
   const [orgOpen, setOrgOpen] = useState(false)
   const [notesTeamId, setNotesTeamId] = useState<Id | null>(null)
+  const [orgTeamId, setOrgTeamId] = useState<Id | null>(null)
   // The places the focus is sent to: the two buttons in the header that are always there,
   // and the name field of the table's last row.
   const addButtonRef = useRef<HTMLButtonElement>(null)
@@ -105,6 +107,7 @@ export function TeamsView() {
               project={project}
               quickAddNameRef={quickAddNameRef}
               onOpenNotes={setNotesTeamId}
+              onChangeOrg={setOrgTeamId}
               onRemoveLast={() => setKeepTable(true)}
               onEditOrg={() => setOrgOpen(true)}
             />
@@ -134,6 +137,7 @@ export function TeamsView() {
       <PasteTeamsDialog project={project} open={pasteOpen} onClose={() => setPasteOpen(false)} />
       <OrgDialog project={project} open={orgOpen} onClose={() => setOrgOpen(false)} />
       <TeamNotesDialog team={findTeam(project, notesTeamId) ?? null} onClose={() => setNotesTeamId(null)} />
+      <TeamOrgDialog project={project} team={findTeam(project, orgTeamId) ?? null} onClose={() => setOrgTeamId(null)} />
     </div>
   )
 }

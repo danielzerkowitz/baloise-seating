@@ -64,6 +64,10 @@ Three views, in the order you would use them the first time:
    a team on an ART is in that ART's domain, and a team can also be in a domain only (a
    management team) or in neither. Set them up under **Domains and ARTs**; "Seat
    automatically" puts a team next to its ART, or else its domain.
+   With domains or ARTs in the plan the table stands under headings for them, each with
+   its people and the seats it needs per day. Click a heading to close or open it, or use
+   **Show** (Domains, ARTs, Teams) to open the whole table down to a level; **Flat list**
+   brings back one list with a column for domain and ART.
 3. **Plan**: pick a weekday and a floor, pick a team, and click the areas where it should
    sit. A team has no fixed place for the week: what you click applies to the shown day
    only, and every team day is seated on its own. "Seat automatically" proposes seats for

@@ -2,14 +2,21 @@ import { useId, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObje
 import { makeTeam } from '../../domain/model'
 import { WEEKDAYS, WEEKDAY_NAME, WEEKDAY_SHORT, type Weekday } from '../../domain/types'
 import { dispatch, getProject } from '../../state/store'
+import { getUi, setUi } from '../../state/ui'
 import { IconPlus } from '../icons'
 import { MAX_NAME_LENGTH, MAX_TEAM_SIZE } from './limits'
+
+/** The headings of the grouped table that a team without domain and ART stands under. */
+const NEW_TEAM_HEADINGS = ['domain:-', 'art:-:domain:-']
 
 /** The last row of the table: type a name, a size and the days, press Enter, and the next
  *  team can be typed straight away. */
 export function QuickAddRow(props: {
   /** The name field, so that "Add team" elsewhere in the view can put the focus in it. */
   nameRef: RefObject<HTMLInputElement | null>
+  /** The number of columns between the name and the people: code, and domain and ART when
+   *  the table has those columns. */
+  spacerColumns: number
   /** The number of columns after the weekdays. */
   trailingColumns: number
 }) {
@@ -32,6 +39,12 @@ export function QuickAddRow(props: {
     const people = size.trim() === '' ? 1 : Math.min(MAX_TEAM_SIZE, Number(size))
     const team = makeTeam(getProject(), { name: trimmed, size: people, days })
     dispatch({ type: 'team/add', team })
+    // In the grouped table a new team stands under "No domain". That heading opens for it,
+    // so the team that was just typed in is there to see.
+    const closed = getUi().collapsedGroups
+    if (closed.some((key) => NEW_TEAM_HEADINGS.includes(key))) {
+      setUi({ collapsedGroups: closed.filter((key) => !NEW_TEAM_HEADINGS.includes(key)) })
+    }
     setName('')
     setSize('')
     setDays([])
@@ -82,7 +95,7 @@ export function QuickAddRow(props: {
         ) : null}
       </td>
       {/* A new team gets its code from its name; domain and ART can be picked once it is there. */}
-      <td className="teams-td" colSpan={3} />
+      <td className="teams-td" colSpan={props.spacerColumns} />
       <td className="teams-td">
         <input
           className="input input--num"

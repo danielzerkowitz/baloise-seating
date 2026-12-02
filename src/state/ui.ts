@@ -31,6 +31,10 @@ export interface UiState {
   spotlight: Spotlight | null
   /** Teams view: the team whose name field should take focus (just added). */
   focusTeamId: Id | null
+  /** Teams view: the table under headings for domains and ARTs, or as one flat list. */
+  teamsGrouping: 'org' | 'none'
+  /** Teams view: the headings of the grouped table that are closed (see orgGroups.ts). */
+  collapsedGroups: readonly string[]
 }
 
 const INITIAL: UiState = {
@@ -42,6 +46,8 @@ const INITIAL: UiState = {
   sideTab: 'teams',
   spotlight: null,
   focusTeamId: null,
+  teamsGrouping: 'org',
+  collapsedGroups: [],
 }
 
 let state: UiState = INITIAL

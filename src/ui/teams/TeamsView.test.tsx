@@ -363,6 +363,7 @@ describe('with the example teams', () => {
 
   describe('a team row', () => {
     it('edits name, code, domain, ART and size', async () => {
+      setUi({ teamsGrouping: 'none' })
       const user = renderView()
       const id = teamNamed('Claims Intake').id
       const current = () => getProject().teams.find((team) => team.id === id)!
@@ -1011,7 +1012,8 @@ describe('domains and ARTs', () => {
     expect(teamNamed('Claims Intake')).toMatchObject({ domainId: added.id, artId: claimsArt.id })
   })
 
-  it('opens from a team row', async () => {
+  it('opens from a team row of the flat list', async () => {
+    setUi({ teamsGrouping: 'none' })
     const user = renderView()
     await user.selectOptions(screen.getByLabelText('ART of Architecture'), 'Edit domains and ARTs…')
     expect(screen.getByRole('dialog', { name: 'Domains and ARTs' })).toBeTruthy()
@@ -1020,6 +1022,7 @@ describe('domains and ARTs', () => {
   })
 
   it('offers a team in a domain the ARTs of that domain, and a team in none every ART', () => {
+    setUi({ teamsGrouping: 'none' })
     renderView()
     const options = (label: string) =>
       within(screen.getByLabelText(label))
@@ -1028,5 +1031,118 @@ describe('domains and ARTs', () => {
     expect(options('ART of Claims Intake')).toEqual(['–', 'Claims ART', 'Policy ART', 'Edit domains and ARTs…'])
     expect(options('ART of Finance Operations')).toEqual(['–', 'Edit domains and ARTs…'])
     expect(options('ART of Architecture')).toEqual(['–', 'Claims ART', 'Policy ART', 'Digital Channels', 'Edit domains and ARTs…'])
+  })
+})
+
+describe('grouped by domain and ART', () => {
+  beforeEach(addExampleTeams)
+
+  const heading = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) })
+  const shownTeams = () => screen.getAllByLabelText<HTMLInputElement>('Team name').map((input) => input.value)
+  const level = (name: string) => within(screen.getByRole('group', { name: 'Open the table down to' })).getByRole('button', { name })
+
+  it('puts the teams under headings for their domain and ART, with what each holds', () => {
+    renderView()
+    expect(heading('Non-Life').textContent).toBe('Non-Life2 ARTs, 4 teams')
+    expect(heading('Claims ART').textContent).toBe('Claims ART2 teams')
+    expect(heading('Corporate').textContent).toBe('Corporate2 teams')
+    expect(heading('No domain').textContent).toBe('No domain1 team')
+    // The headings say where a team belongs: the table has no columns for it.
+    expect(screen.queryByRole('columnheader', { name: 'Domain' })).toBeNull()
+    expect(screen.queryByLabelText('Domain of Claims Intake')).toBeNull()
+    // Domain by domain, ART by ART; what is in no domain comes last.
+    expect(shownTeams()).toEqual([
+      'Claims Intake',
+      'Claims Handling',
+      'Underwriting',
+      'Policy Admin',
+      'Customer Portal',
+      'Data Platform',
+      'Broker Channel',
+      'Finance Operations',
+      'Risk and Compliance',
+      'Architecture',
+    ])
+    // A heading sums up its teams: the people, and the seats needed on each day.
+    const cells = within(heading('Claims ART').closest('tr')!).getAllByRole('cell').map((cell) => cell.textContent)
+    expect(cells).toEqual(['21', '', '', '21', '', '21', '', ''])
+  })
+
+  it('closes and opens a heading', async () => {
+    const user = renderView()
+    await user.click(heading('Claims ART'))
+    expect(heading('Claims ART').getAttribute('aria-expanded')).toBe('false')
+    expect(shownTeams()).not.toContain('Claims Intake')
+    expect(shownTeams()).toContain('Underwriting')
+    // A closed domain hides its ARTs as well.
+    await user.click(heading('Non-Life'))
+    expect(screen.queryByRole('button', { name: /^Policy ART/ })).toBeNull()
+    expect(shownTeams()).not.toContain('Underwriting')
+    await user.click(heading('Non-Life'))
+    expect(shownTeams()).toContain('Underwriting')
+    expect(heading('Claims ART').getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('opens the whole table down to the domains, the ARTs or the teams', async () => {
+    const user = renderView()
+    expect(level('Teams').getAttribute('aria-pressed')).toBe('true')
+    await user.click(level('Domains'))
+    expect(screen.queryAllByLabelText('Team name')).toEqual([])
+    expect(screen.queryByRole('button', { name: /^Claims ART/ })).toBeNull()
+    await user.click(level('ARTs'))
+    expect(heading('Claims ART').getAttribute('aria-expanded')).toBe('false')
+    // Corporate has no ART: its teams stand right under it.
+    expect(shownTeams()).toEqual(['Finance Operations', 'Risk and Compliance', 'Architecture'])
+    // Opened and closed by hand, the table is at none of the three levels.
+    await user.click(heading('Claims ART'))
+    for (const name of ['Domains', 'ARTs', 'Teams']) expect(level(name).getAttribute('aria-pressed')).toBe('false')
+    await user.click(level('Teams'))
+    expect(shownTeams()).toHaveLength(10)
+  })
+
+  it('moves a team to another domain and ART from its menu', async () => {
+    const user = renderView()
+    await user.click(screen.getByRole('button', { name: 'More for Architecture' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Domain and ART' }))
+    const dialog = screen.getByRole('dialog', { name: 'Domain and ART of Architecture' })
+    await user.selectOptions(within(dialog).getByLabelText('ART'), 'Digital Channels')
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }))
+    expect(teamNamed('Architecture').domainId).toBe(teamNamed('Customer Portal').domainId)
+    expect(heading('Digital Channels').textContent).toBe('Digital Channels4 teams')
+    // Nothing is left in no domain, so its heading is gone.
+    expect(screen.queryByRole('button', { name: /^No domain/ })).toBeNull()
+  })
+
+  it('opens "No domain" for a team that is added while it is closed', async () => {
+    const user = renderView()
+    await user.click(level('Domains'))
+    await user.type(screen.getByLabelText('Name of the new team'), 'Newcomers{Enter}')
+    expect(shownTeams()).toEqual(['Architecture', 'Newcomers'])
+    expect(heading('Non-Life').getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('steps over the headings with the arrow keys', async () => {
+    const user = renderView()
+    dayCell('Claims Handling', 'Tuesday').focus()
+    await user.keyboard('{ArrowDown}')
+    expect(document.activeElement).toBe(dayCell('Underwriting', 'Tuesday'))
+    await user.keyboard('{ArrowUp}')
+    expect(document.activeElement).toBe(dayCell('Claims Handling', 'Tuesday'))
+  })
+
+  it('shows the flat list with its columns for domain and ART when asked', async () => {
+    const user = renderView()
+    await user.click(screen.getByRole('button', { name: 'Flat list' }))
+    expect(screen.queryByRole('button', { name: /^Non-Life/ })).toBeNull()
+    expect(screen.getByLabelText('Domain of Claims Intake')).toBeTruthy()
+    expect(screen.queryByRole('group', { name: 'Open the table down to' })).toBeNull()
+  })
+
+  it('has nothing to group by in a plan without domains and ARTs', () => {
+    projectStore.load(startingProject())
+    dispatch({ type: 'team/add', team: testTeam('solo', 3, ['tue']) })
+    renderView()
+    expect(screen.queryByRole('group', { name: 'Group the teams' })).toBeNull()
+    expect(screen.getByLabelText('Domain of Solo')).toBeTruthy()
   })
 })

@@ -45,6 +45,30 @@
   padding-inline: 0;
 }
 
+/* ---------- Above the table: how the teams are grouped and how far it is opened ---------- */
+
+.teams-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-5);
+  margin-bottom: var(--s-3);
+}
+
+.teams-toolbar__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.teams-toolbar__label {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
 /* ---------- The table ---------- */
 
 /* Scrolls sideways when the window is narrower than the table. The padding keeps the focus
@@ -70,6 +94,16 @@
 /* With the column for the preferred floor. */
 .teams-table--floors {
   min-width: 80rem;
+}
+
+/* Under headings for domains and ARTs the two columns for them are left out. After the
+   rules above, which it narrows. */
+.teams-table--grouped {
+  min-width: 59rem;
+}
+
+.teams-table--grouped.teams-table--floors {
+  min-width: 67rem;
 }
 
 .teams-col--color {
@@ -185,6 +219,131 @@
   text-align: left;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* ---------- Headings of the grouped table: a domain, an ART ---------- */
+
+/* A heading is a band across the table. Its first cell is one button that opens and closes
+   what is under it; the cells under People and the weekdays sum up its teams, so a closed
+   heading still says what it holds. The band is painted on the row: the cells stay clear,
+   also when the row is pointed at (the table lightens the cells of a hovered row). */
+.teams-table tbody tr.teams-group td,
+.teams-table tbody tr.teams-group:hover td {
+  padding: 0 var(--s-1);
+  background: transparent;
+}
+
+.teams-table .teams-group__head {
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-md);
+  font-weight: 400;
+}
+
+.teams-group--domain {
+  background: var(--sunken);
+  box-shadow: inset 0 1px 0 var(--line-strong);
+}
+
+.teams-group--art {
+  background: color-mix(in srgb, var(--sunken) 40%, transparent);
+}
+
+.teams-group:hover {
+  background: color-mix(in srgb, var(--sunken) 70%, var(--line));
+}
+
+.teams-group--art:hover {
+  background: color-mix(in srgb, var(--sunken) 75%, transparent);
+}
+
+.teams-group__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0 var(--s-3) 0 var(--s-2);
+  border: 0;
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.teams-group--art .teams-group__toggle {
+  min-height: 2rem;
+}
+
+/* An ART under a domain is set in by the width of the chevron above it. */
+.teams-group--nested .teams-group__toggle {
+  padding-left: calc(var(--s-2) + 1.5rem);
+}
+
+.teams-group__chevron {
+  flex: none;
+  color: var(--ink-3);
+  transition: transform 140ms var(--ease);
+}
+
+.teams-group--closed .teams-group__chevron {
+  transform: rotate(-90deg);
+}
+
+.teams-group__toggle:hover .teams-group__chevron {
+  color: var(--ink);
+}
+
+.teams-group__name {
+  font-weight: 600;
+}
+
+.teams-group--domain .teams-group__name {
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.teams-group--art .teams-group__name {
+  color: var(--ink-2);
+}
+
+.teams-group__holds {
+  flex: none;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.teams-table .teams-group__cell.num {
+  padding-right: var(--s-3);
+}
+
+.teams-table .teams-group__cell--day {
+  text-align: center;
+}
+
+.teams-group__n {
+  color: var(--ink-2);
+  font-size: var(--text-lg);
+}
+
+.teams-group--domain .teams-group__n {
+  color: var(--ink);
+  font-size: var(--sign-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .teams-group__chevron {
+    transition: none;
+  }
+}
+
+/* The two fields of the dialog that moves a team to another domain or ART. */
+.teams-org-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
 }
 
 /* The fields of a row carry their own padding; the cells around them need little. */
