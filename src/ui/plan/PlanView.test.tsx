@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { autoSeat } from '../../domain/autoseat'
 import { findIssues, type Issue } from '../../domain/conflicts'
-import { seatingOn } from '../../domain/model'
+import { makeArea, makeFloor, seatingOn } from '../../domain/model'
 import { reduce } from '../../domain/reducer'
 import type { Project, Team } from '../../domain/types'
 import { exampleTeams, startingProject } from '../../state/seed'
@@ -96,7 +96,7 @@ describe('PlanView without teams', () => {
     expect(dayButton('Monday').getAttribute('aria-label')).toBe('Monday: 0 of 66 desks assigned, 66 free')
     const floorButton = screen.getByRole('button', { name: 'Floor 4, 0 of 66 desks taken on Monday' })
     expect(floorButton.getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByText('0 teams, 0 desks assigned')).toBeTruthy()
+    expect(screen.getByText('0 teams, 0 desks assigned on Floor 4')).toBeTruthy()
     expect(screen.queryByRole('group', { name: /^Seating / })).toBeNull()
   })
 
@@ -128,21 +128,41 @@ describe('PlanView with example teams', () => {
     expect(screen.queryByRole('heading', { name: /^Seated/ })).toBeNull()
     expect(screen.getByText('Not in on Monday')).toBeTruthy()
     expect(teamRow('Policy Admin').getAttribute('aria-label')).toBe('Policy Admin, Non-Life, Policy ART, 0 of 8 seats')
-    expect(screen.getByText('2 teams, 0 desks assigned')).toBeTruthy()
+    expect(screen.getByText('2 teams, 0 desks assigned on Floor 4')).toBeTruthy()
+  })
+
+  it('counts the desks of the floor it shows, not of the whole building', () => {
+    const empty = makeFloor({ name: 'Floor 5' })
+    const area = makeArea(empty, { x: 0, y: 0, w: 0.2, h: 0.2 }, { name: 'North', kind: 'desks', capacity: 10 })
+    const floor5 = { ...empty, areas: [area] }
+    dispatch({ type: 'floor/add', floor: floor5 })
+    const admin = teamNamed('Policy Admin')
+    dispatch({ type: 'seat/set', teamId: admin.id, areaId: 'f4-nw1', seats: 6, scope: 'mon' })
+    dispatch({ type: 'seat/set', teamId: admin.id, areaId: area.id, seats: 2, scope: 'mon' })
+    setUi({ floorId: getProject().floors[0]!.id })
+    renderPlan()
+
+    expect(dayButton('Monday').getAttribute('aria-label')).toBe('Monday: 6 of 66 desks assigned, 60 free')
+    expect(screen.getByText('2 teams, 6 desks assigned on Floor 4')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Floor 5, 2 of 10 desks taken on Monday' }))
+    expect(dayButton('Monday').getAttribute('aria-label')).toBe('Monday: 2 of 10 desks assigned, 8 free')
+    expect(dayButton('Tuesday').getAttribute('aria-label')).toBe('Tuesday: 0 of 10 desks assigned, 10 free')
+    expect(screen.getByText('2 teams, 2 desks assigned on Floor 5')).toBeTruthy()
   })
 
   it('shows how full each day is and switches the day', () => {
     renderPlan()
 
     // Tuesday is too popular on purpose: 69 seats needed for 66 desks. The plan does not
-    // judge that: it counts the seats that are assigned against the desks in the building.
+    // judge that: it counts the seats that are assigned against the desks of the floor it shows.
     expect(dayButton('Tuesday').getAttribute('aria-label')).toBe('Tuesday: 0 of 66 desks assigned, 66 free')
     // Six of the eight people of Policy Admin are seated, on Monday only.
     const admin = teamNamed('Policy Admin')
     act(() => dispatch({ type: 'seat/set', teamId: admin.id, areaId: 'f4-nw1', seats: 6, scope: 'mon' }))
     expect(dayButton('Monday').getAttribute('aria-label')).toBe('Monday: 6 of 66 desks assigned, 60 free')
     expect(dayButton('Tuesday').getAttribute('aria-label')).toBe('Tuesday: 0 of 66 desks assigned, 66 free')
-    expect(screen.getByText('2 teams, 6 desks assigned')).toBeTruthy()
+    expect(screen.getByText('2 teams, 6 desks assigned on Floor 4')).toBeTruthy()
     fireEvent.click(dayButton('Tuesday'))
     expect(getUi().day).toBe('tue')
     expect(screen.getByRole('heading', { name: /^To seat/ }).textContent).toBe('To seat 8')

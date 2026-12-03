@@ -1,30 +1,38 @@
 import { useRef } from 'react'
 import type { Issue } from '../../domain/conflicts'
-import { dayLoad, type DayLoad } from '../../domain/model'
-import { WEEKDAYS, WEEKDAY_NAME, WEEKDAY_SHORT, type Id, type Project, type Weekday } from '../../domain/types'
+import { floorLoad } from '../../domain/model'
+import { WEEKDAYS, WEEKDAY_NAME, WEEKDAY_SHORT, type Floor, type Id, type Project, type Weekday } from '../../domain/types'
 import { setUi } from '../../state/ui'
 import { plural } from '../format'
 import { IconError } from '../icons'
 import { Meter } from '../primitives'
 
-/* The plan counts what is placed: the desks assigned on a day against the desks the
-   building has, as the floors do. Overflow seats are left out on both sides. Whether every
-   team could come in at full strength is a question for Teams and days; a day planned with
-   fewer people on purpose is not a warning here. */
+/* The plan counts what is placed on the floor it shows: the desks assigned there on a day
+   against the desks that floor has, as the floor stack does. Overflow seats are left out on
+   both sides. Whether every team could come in at full strength is a question for Teams and
+   days; a day planned with fewer people on purpose is not a warning here. */
 
-function seatsAvailable(load: DayLoad): number {
-  return load.capacity.desks
+/** The desks of the shown floor on one day. */
+interface DeskCount {
+  assigned: number
+  available: number
 }
 
-/** How the desks assigned on a day compare with the building, in a few words. */
-function dayStatusText(load: DayLoad): string {
-  const free = seatsAvailable(load) - load.assigned
+function deskCount(project: Project, floor: Floor | undefined, day: Weekday): DeskCount {
+  if (!floor) return { assigned: 0, available: 0 }
+  const load = floorLoad(project, floor, day)
+  return { assigned: load.usedDesks, available: load.capacity.desks }
+}
+
+/** How the desks assigned on a day compare with the floor, in a few words. */
+function dayStatusText(count: DeskCount): string {
+  const free = count.available - count.assigned
   return free >= 0 ? `${free} free` : `${-free} over`
 }
 
-function DayStatus({ load }: { load: DayLoad }) {
-  const text = dayStatusText(load)
-  if (load.assigned > seatsAvailable(load)) {
+function DayStatus({ count }: { count: DeskCount }) {
+  const text = dayStatusText(count)
+  if (count.assigned > count.available) {
     return (
       <span className="plan-day__status plan-day__status--over">
         <IconError className="plan-icon" />
@@ -47,9 +55,16 @@ function dayCounts(issues: readonly Issue[], day: Weekday): { conflicts: number;
   return { conflicts, teamsToSeat: teams.size }
 }
 
-/** The week as five buttons: pick the day to plan and see at a glance how full each is. */
-export function DayStrip(props: { project: Project; issues: readonly Issue[]; day: Weekday }) {
-  const { project, issues } = props
+/** The week as five buttons: pick the day to plan and see at a glance how full the shown
+ *  floor is on each. */
+export function DayStrip(props: {
+  project: Project
+  issues: readonly Issue[]
+  day: Weekday
+  /** The floor the plan shows, if the project has one. */
+  floor: Floor | undefined
+}) {
+  const { project, issues, floor } = props
   const buttons = useRef(new Map<Weekday, HTMLButtonElement>())
 
   /** Arrow keys: show the day next door and take the focus along, so the arrows keep working. */
@@ -62,12 +77,11 @@ export function DayStrip(props: { project: Project; issues: readonly Issue[]; da
   return (
     <div className="plan-days" role="group" aria-label="Day">
       {WEEKDAYS.map((day, index) => {
-        const load = dayLoad(project, day)
+        const count = deskCount(project, floor, day)
         const { conflicts, teamsToSeat } = dayCounts(issues, day)
-        const available = seatsAvailable(load)
         const label = [
-          `${WEEKDAY_NAME[day]}: ${load.assigned} of ${plural(available, 'desk')} assigned`,
-          dayStatusText(load),
+          `${WEEKDAY_NAME[day]}: ${count.assigned} of ${plural(count.available, 'desk')} assigned`,
+          dayStatusText(count),
           conflicts > 0 ? plural(conflicts, 'conflict') : null,
           teamsToSeat > 0 ? `${plural(teamsToSeat, 'team')} to seat` : null,
         ]
@@ -95,13 +109,13 @@ export function DayStrip(props: { project: Project; issues: readonly Issue[]; da
             <span className="plan-day__name plan-day__name--full">{WEEKDAY_NAME[day]}</span>
             <span className="plan-day__name plan-day__name--short">{WEEKDAY_SHORT[day]}</span>
             <span className="plan-day__load">
-              <span className="plan-day__needed sign">{load.assigned}</span>
-              <span className="plan-day__of muted">of {plural(available, 'desk')}</span>
+              <span className="plan-day__needed sign">{count.assigned}</span>
+              <span className="plan-day__of muted">of {plural(count.available, 'desk')}</span>
             </span>
             <span className="plan-day__meter">
-              <Meter value={load.assigned} max={available} />
+              <Meter value={count.assigned} max={count.available} />
             </span>
-            <DayStatus load={load} />
+            <DayStatus count={count} />
             {/* Always there, also empty: its line is kept free so the plan below does not jump
                 when the first badge of the week appears or the last one goes. */}
             <span className="plan-day__badges">

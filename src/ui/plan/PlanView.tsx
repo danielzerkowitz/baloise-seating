@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { summarizeIssues } from '../../domain/conflicts'
-import { dayLoad, findTeam, indexAreas } from '../../domain/model'
+import { dayLoad, findTeam, floorLoad, indexAreas } from '../../domain/model'
 import { WEEKDAY_NAME, type Id } from '../../domain/types'
 import { useIssues, useProject } from '../../state/store'
 import { currentFloor, setUi, useUi } from '../../state/ui'
@@ -44,6 +44,8 @@ export function PlanView() {
   // While a team is being seated the panel belongs to that team, so the inspector waits.
   const inspected = activeTeam || !ui.selectedAreaId ? undefined : indexAreas(project).get(ui.selectedAreaId)
   const load = dayLoad(project, ui.day)
+  // Desks are counted on the floor the plan shows, as in the day strip.
+  const desksAssigned = floor ? floorLoad(project, floor, ui.day).usedDesks : 0
   const conflicts = summarizeIssues(project, issues).conflicts
 
   const emphasize = useCallback((teamId: Id, on: boolean) => {
@@ -99,7 +101,7 @@ export function PlanView() {
       <FloorStack project={project} issues={issues} day={ui.day} floorId={floor?.id} />
 
       <section className="plan-canvas" aria-label="Plan">
-        <DayStrip project={project} issues={issues} day={ui.day} />
+        <DayStrip project={project} issues={issues} day={ui.day} floor={floor} />
         {activeTeam ? (
           <PlacingBar project={project} team={activeTeam} day={ui.day} />
         ) : null}
@@ -152,7 +154,8 @@ export function PlanView() {
         <div className="plan-side__header">
           <h2 className="subtitle">{WEEKDAY_NAME[ui.day]}</h2>
           <p className="muted small">
-            {plural(load.teams, 'team')}, {plural(load.assigned, 'desk')} assigned
+            {plural(load.teams, 'team')}, {plural(desksAssigned, 'desk')} assigned
+            {floor ? ` on ${floor.name}` : ''}
           </p>
           <div className="plan-side__tabs">
             <Segmented
