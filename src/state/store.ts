@@ -6,6 +6,7 @@ import { createHistoryStore, type DispatchOptions } from './createHistoryStore'
 import { loadSavedProjectIfReadable, setAsideSavedProject } from './persist'
 import { createSaver, type SaveStatus } from './saving'
 import { startingProject } from './seed'
+import { letIn, session } from './session'
 import { urlForPlan, type OpenPlan, type PlanLibrary, type PlanSummary } from './plans'
 import { planLibrary, planStorage } from './storage'
 import { toast } from '../ui/primitives'
@@ -21,15 +22,49 @@ export const projectStore = createHistoryStore<Project, Action>(reduce, starting
 /** Apply a change. Pass `{ coalesce: 'some-key' }` for edits that arrive in a burst (typing,
  *  dragging) so they undo as one step. */
 export function dispatch(action: Action, options?: DispatchOptions): void {
+  if (refusedAsViewOnly()) return
   projectStore.dispatch(action, options)
 }
 
 export function undo(): void {
-  projectStore.undo()
+  if (canEdit()) projectStore.undo()
 }
 
 export function redo(): void {
-  projectStore.redo()
+  if (canEdit()) projectStore.redo()
+}
+
+// ---------------------------------------------------------------------------
+// Who may change the plan
+// ---------------------------------------------------------------------------
+
+/** Whether whoever is at work may change the plan. With the shared database that is for
+ *  editors and the administrator (the database refuses anyone else); in the browser the
+ *  plan is one's own. */
+export function canEdit(): boolean {
+  return session ? session.canEdit() : true
+}
+
+const never = () => () => undefined
+
+export function useCanEdit(): boolean {
+  return useSyncExternalStore(session?.subscribe ?? never, canEdit, canEdit)
+}
+
+export const VIEW_ONLY_HELP =
+  'You can look at this plan, not change it. Ask the administrator of the planner to make you an editor.'
+
+let saidViewOnlyAt = 0
+
+/** True when the plan may not be changed here; says so, but not on every key pressed. */
+function refusedAsViewOnly(): boolean {
+  if (canEdit()) return false
+  const now = Date.now()
+  if (now - saidViewOnlyAt > 5000) {
+    saidViewOnlyAt = now
+    toast(VIEW_ONLY_HELP)
+  }
+  return true
 }
 
 /** The "Undo" for a toast that reports the edit just made: `toast('Removed Floor 4',
@@ -85,6 +120,7 @@ export type { SaveStatus } from './saving'
 const saver = createSaver(projectStore, {
   storage: planStorage,
   starting: startingProject,
+  readOnly: () => !canEdit(),
   // Never blocks opening the shared plan: a leftover that cannot be read is left alone.
   leftInBrowser: loadSavedProjectIfReadable,
 })
@@ -175,6 +211,32 @@ async function sayWhenAnotherVersionOpened(): Promise<void> {
   }
   window.history.replaceState(null, '', urlForPlan(window.location.href, null))
   toast('The version in the link is not there any more. This is the current version.')
+}
+
+/** Opens the app: the plan at once in the browser; with the shared database once someone
+ *  who was let in is signed in. Signed out again, or blocked, the page starts over without the plan. */
+export function startApp(): void {
+  if (!session) {
+    void startPersistence()
+    return
+  }
+  const auth = session
+  let opened = false
+  auth.subscribe(() => {
+    const state = auth.getState()
+    const welcome = state.status === 'signedIn' && letIn(state.account)
+    if (welcome && !opened) {
+      opened = true
+      void startPersistence()
+    } else if (opened && !welcome && state.status !== 'loading') {
+      window.location.reload()
+    }
+  })
+  void auth.start()
+  // The administrator may have changed this account meanwhile.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void auth.refresh()
+  })
 }
 
 let listening = false

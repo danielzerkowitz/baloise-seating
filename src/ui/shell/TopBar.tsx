@@ -6,10 +6,12 @@ import {
   redo,
   savedIn,
   undo,
+  useCanEdit,
   useHistory,
   useProject,
   useSaveStatus,
   versions,
+  VIEW_ONLY_HELP,
 } from '../../state/store'
 import { setUi, useUi, type View } from '../../state/ui'
 import { IconRedo, IconUndo, IconWarning } from '../icons'
@@ -74,6 +76,7 @@ function ConflictChoice() {
 /** Says whether the plan is kept, and where. */
 function SaveStatus() {
   const status = useSaveStatus()
+  const canEdit = useCanEdit()
   const help = NOT_SAVED_HELP[savedIn]
   /* Once storing has failed, say so until a save succeeds: every further edit tries again,
      and showing "Saving" in between would look as if it worked. */
@@ -94,6 +97,14 @@ function SaveStatus() {
     }
   }, [status, help])
 
+  if (!canEdit) {
+    return (
+      <span className="badge badge--quiet" title={VIEW_ONLY_HELP}>
+        View only
+        <span className="visually-hidden">. {VIEW_ONLY_HELP}</span>
+      </span>
+    )
+  }
   if (status === 'conflict') return <ConflictChoice />
   if (failed) {
     return (
@@ -147,6 +158,7 @@ export function TopBar() {
   const project = useProject()
   const ui = useUi()
   const history = useHistory()
+  const canEdit = useCanEdit()
 
   return (
     <header className="shell-bar">
@@ -163,6 +175,8 @@ export function TopBar() {
             maxLength={80}
             spellCheck={false}
             autoComplete="off"
+            readOnly={!canEdit}
+            title={canEdit ? undefined : VIEW_ONLY_HELP}
             onChange={(e) => dispatch({ type: 'project/rename', name: e.target.value }, { coalesce: 'plan-name' })}
             onKeyDown={(e) => {
               if (e.key === 'Enter') e.currentTarget.blur()

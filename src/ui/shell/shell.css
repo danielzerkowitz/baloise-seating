@@ -194,3 +194,18 @@
   padding: var(--s-1) 0;
   color: var(--ink-2);
 }
+
+/* ---------- Signing in, and the accounts ---------- */
+
+.signin {
+  width: min(100%, 26rem);
+}
+
+.signin__form {
+  align-self: stretch;
+}
+
+.accounts__role {
+  flex: none;
+  width: auto;
+}

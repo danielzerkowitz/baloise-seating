@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { LIMITS } from '../../domain/limits'
-import { UnsavedChanges, VersionRefused, VersionsNotSetUp, type PlanSummary, type Versions } from '../../state/store'
+import {
+  UnsavedChanges,
+  useCanEdit,
+  VersionRefused,
+  VersionsNotSetUp,
+  VIEW_ONLY_HELP,
+  type PlanSummary,
+  type Versions,
+} from '../../state/store'
 import { IconTrash } from '../icons'
 import { Dialog, toast } from '../primitives'
 
@@ -113,11 +121,20 @@ export function SaveAsDialog(props: { versions: Versions; open: boolean; onClose
 // The list of versions
 // ---------------------------------------------------------------------------
 
-function VersionRow(props: { plan: PlanSummary; openId: string | null; busy: boolean; versions: Versions; act: Act }) {
-  const { plan, openId, busy, versions, act } = props
+function VersionRow(props: {
+  plan: PlanSummary
+  openId: string | null
+  busy: boolean
+  canEdit: boolean
+  versions: Versions
+  act: Act
+}) {
+  const { plan, openId, busy, canEdit, versions, act } = props
   const name = nameOf(plan)
   const isOpen = plan.id === openId
-  const cannotDelete = plan.current
+  const cannotDelete = !canEdit
+    ? VIEW_ONLY_HELP
+    : plan.current
     ? 'The current version cannot be deleted. Make another version current first.'
     : isOpen
       ? 'The version you have open cannot be deleted. Open another one first.'
@@ -147,7 +164,8 @@ function VersionRow(props: { plan: PlanSummary; openId: string | null; busy: boo
         <button
           type="button"
           className="btn btn--sm"
-          disabled={busy}
+          disabled={busy || !canEdit}
+          title={canEdit ? undefined : VIEW_ONLY_HELP}
           aria-label={`Make ${name} the current version`}
           onClick={() => act(() => versions.makeCurrent(plan.id), `${name} is now the current version`)}
         >
@@ -179,6 +197,7 @@ export function VersionsDialog(props: { versions: Versions; open: boolean; onClo
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const done = useRef<HTMLButtonElement>(null)
+  const canEdit = useCanEdit()
 
   const read = useCallback(async () => {
     try {
@@ -221,7 +240,7 @@ export function VersionsDialog(props: { versions: Versions; open: boolean; onClo
       initialFocus={done}
       footer={
         <>
-          <button type="button" className="btn" onClick={onSaveAs}>
+          <button type="button" className="btn" disabled={!canEdit} title={canEdit ? undefined : VIEW_ONLY_HELP} onClick={onSaveAs}>
             Save as new version
           </button>
           <button ref={done} type="button" className="btn btn--primary" onClick={onClose}>
@@ -249,7 +268,15 @@ export function VersionsDialog(props: { versions: Versions; open: boolean; onClo
           <>
             <ul className="versions__list" aria-label="Versions">
               {live.map((plan) => (
-                <VersionRow key={plan.id} plan={plan} openId={openId} busy={busy} versions={versions} act={act} />
+                <VersionRow
+                  key={plan.id}
+                  plan={plan}
+                  openId={openId}
+                  busy={busy}
+                  canEdit={canEdit}
+                  versions={versions}
+                  act={act}
+                />
               ))}
             </ul>
 
@@ -268,7 +295,8 @@ export function VersionsDialog(props: { versions: Versions; open: boolean; onClo
                       <button
                         type="button"
                         className="btn btn--sm"
-                        disabled={busy}
+                        disabled={busy || !canEdit}
+                        title={canEdit ? undefined : VIEW_ONLY_HELP}
                         aria-label={`Restore ${nameOf(plan)}`}
                         onClick={() => act(() => versions.restore(plan.id), `Restored ${nameOf(plan)}`)}
                       >

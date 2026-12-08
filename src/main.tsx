@@ -4,9 +4,9 @@ import './styles/index.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
-import { startPersistence } from './state/store'
+import { startApp } from './state/store'
 
-void startPersistence()
+startApp()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -10,8 +10,8 @@ import type { Project } from '../domain/types'
    "Version" here is what the planner calls it. It is not the `version` number of a row,
    which counts saves (see storage.ts).
 
-   A deleted version is only marked as deleted and can be brought back: there is no sign-in,
-   so the app may never really delete a plan. */
+   A deleted version is only marked as deleted and can be brought back: the app may never
+   really delete a plan. */
 
 export interface PlanSummary {
   id: string

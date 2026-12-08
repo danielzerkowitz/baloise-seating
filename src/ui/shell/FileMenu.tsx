@@ -1,11 +1,13 @@
 import { useRef, useState, type ChangeEvent } from 'react'
 import { csvSeparatorFor, exportFileName, parseProjectFile, seatingCsv, serializeProject } from '../../domain/files'
 import { startingProject } from '../../state/seed'
-import { dispatch, getProject, undoAction, versions } from '../../state/store'
+import { session, useSessionState } from '../../state/session'
+import { dispatch, getProject, undoAction, useCanEdit, versions } from '../../state/store'
 import { setUi } from '../../state/ui'
-import { IconCopy, IconDownload, IconLayers, IconPrint, IconTable, IconTrash, IconUpload } from '../icons'
+import { IconCopy, IconDownload, IconLayers, IconLock, IconPrint, IconTable, IconTrash, IconUpload, IconUsers } from '../icons'
 import { Dialog, Menu, toast, type MenuItem } from '../primitives'
 import { openPrintDialog } from '../print/printState'
+import { AccountsDialog } from './Accounts'
 import { downloadText } from './download'
 import { markAsFile, useUnexportedChanges } from './exportTracking'
 import { SaveAsDialog, VersionsDialog } from './Versions'
@@ -25,6 +27,17 @@ export function FileMenu() {
   const [openError, setOpenError] = useState<string | null>(null)
   const [confirmingStartOver, setConfirmingStartOver] = useState(false)
   const [versionsDialog, setVersionsDialog] = useState<'none' | 'list' | 'save-as'>('none')
+  const [accountsOpen, setAccountsOpen] = useState(false)
+  const canEdit = useCanEdit()
+  const who = useSessionState()
+  const account = who?.status === 'signedIn' ? who.account : null
+
+  const signOut = () => {
+    session?.signOut().catch((error: unknown) => {
+      console.warn(error)
+      toast('Signing out did not work. Check the connection and try again.')
+    })
+  }
 
   const exportPlan = () => {
     const project = getProject()
@@ -77,12 +90,12 @@ export function FileMenu() {
   const items: MenuItem[] = [
     ...(versions
       ? [
-          { key: 'save-as', label: 'Save as new version', icon: <IconCopy />, onSelect: () => setVersionsDialog('save-as') },
+          { key: 'save-as', label: 'Save as new version', icon: <IconCopy />, onSelect: () => setVersionsDialog('save-as'), disabled: !canEdit },
           { key: 'versions', label: 'Versions', icon: <IconLayers />, onSelect: () => setVersionsDialog('list') },
         ]
       : []),
     { key: 'export', label: 'Export plan file', icon: <IconDownload />, onSelect: exportPlan, separated: versions !== null },
-    { key: 'open', label: 'Open plan file', icon: <IconUpload />, onSelect: () => fileInput.current?.click() },
+    { key: 'open', label: 'Open plan file', icon: <IconUpload />, onSelect: () => fileInput.current?.click(), disabled: !canEdit },
     { key: 'csv', label: 'Export seating as CSV', icon: <IconTable />, onSelect: exportCsv },
     { key: 'print', label: 'Print', icon: <IconPrint />, onSelect: openPrintDialog },
     {
@@ -92,7 +105,22 @@ export function FileMenu() {
       onSelect: () => setConfirmingStartOver(true),
       danger: true,
       separated: true,
+      disabled: !canEdit,
     },
+    ...(account?.role === 'admin'
+      ? [{ key: 'accounts', label: 'Accounts', icon: <IconUsers />, onSelect: () => setAccountsOpen(true), separated: true }]
+      : []),
+    ...(account
+      ? [
+          {
+            key: 'sign-out',
+            label: `Sign out ${account.email}`,
+            icon: <IconLock />,
+            onSelect: signOut,
+            separated: account.role !== 'admin',
+          },
+        ]
+      : []),
   ]
 
   return (
@@ -132,6 +160,8 @@ export function FileMenu() {
           />
         </>
       ) : null}
+
+      {session ? <AccountsDialog session={session} open={accountsOpen} onClose={() => setAccountsOpen(false)} /> : null}
 
       <Dialog
         open={openError !== null}

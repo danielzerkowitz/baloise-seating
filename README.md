@@ -32,7 +32,39 @@ Then open http://localhost:5183.
 3. The first time the app opens on an empty database it stores the plan it has: the one
    kept in that browser, if any, otherwise the starting plan.
 
-There is no sign-in: anyone who can open the app can change the plan (not delete it).
+With the shared database the app asks everyone to sign in; see below.
+
+### Signing in
+
+Anyone can make an account with an address at `baloise.be` and a password of their own.
+No mail is sent, so nothing proves the address is theirs. That is why a new account opens
+nothing: it **waits** until the administrator lets it in, under **File > Accounts**. There
+the administrator decides who can **view** the plan, who can also **edit** it and who else
+is an administrator, and can block or remove an account.
+
+A forgotten password cannot be got back. The administrator removes the account; its owner
+makes it again, with a new password, and is let in again.
+
+The database enforces this (row level security), not the app: the key in the page reads and
+changes nothing on its own.
+
+To set it up, once:
+
+1. In Supabase, under Authentication > Sign In / Providers > Email: the provider on, "Allow
+   new users to sign up" on, and **"Confirm email" off** (with it on, Supabase waits for a
+   mail that is never read, and nobody can sign in). Set the minimum password length there
+   to 10 as well, as in the app.
+2. In the Supabase SQL editor, run `supabase/migrations/20261208000000_accounts.sql`. From
+   that moment an app from before the sign-in cannot open the plan any more, so deploy the
+   new app right after. (`supabase/rollbacks/` has the script that takes it back.)
+3. Open the app and make your own account. Then make yourself the administrator, in the
+   SQL editor: `update public.accounts set role = 'admin' where email = 'you@baloise.be';`
+   Choose "Check again" in the app: the plan opens, and **File > Accounts** is there.
+
+The addresses that can sign in are set in two places that must agree: `SIGN_IN_DOMAIN` in
+`src/state/session.ts` and the `accounts_check_email` function in the migration.
+
+The single HTML file (below) asks for the same sign-in.
 Never use the secret or service_role key; the key ends up in the page.
 
 ```bash
@@ -172,6 +204,7 @@ src/
     geometry.ts   which areas are next to each other
   state/      the store (undo, redo, autosave) and what the planner is looking at
     storage.ts    where the plan is kept: Supabase or this browser
+    session.ts    who is signed in and what they may do (with Supabase)
     plans.ts      the versions of the plan: which one opens, save as, delete, current
     saving.ts     autosave, versions and conflicts between windows
   ui/         the views; ui/sheet is the floor plan drawing itself

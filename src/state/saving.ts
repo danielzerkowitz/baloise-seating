@@ -25,6 +25,9 @@ export interface SaverOptions {
   /** A plan left in this browser by an earlier version of the app, to carry over into an
    *  empty database. */
   leftInBrowser?: () => Promise<Project | null>
+  /** True while whoever is at work may look at the plan but not change it: nothing is
+   *  saved then, not even the starting plan into an empty database. */
+  readOnly?: () => boolean
   /** Milliseconds between an edit and its save. */
   debounceMs?: number
   /** Milliseconds before a failed save is tried again on its own. */
@@ -55,6 +58,7 @@ export function createSaver(store: HistoryStore<Project, unknown>, options: Save
   const { storage, starting } = options
   const debounceMs = options.debounceMs ?? 400
   const retryMs = options.retryMs ?? 10_000
+  const readOnly = () => options.readOnly?.() ?? false
 
   let status: SaveStatus = 'loading'
   const listeners = new Set<() => void>()
@@ -157,7 +161,7 @@ export function createSaver(store: HistoryStore<Project, unknown>, options: Save
   }
 
   async function flush(): Promise<void> {
-    if (!started || status === 'conflict') return
+    if (!started || status === 'conflict' || readOnly()) return
     if (inFlight) {
       again = true
       return inFlight
@@ -207,13 +211,14 @@ export function createSaver(store: HistoryStore<Project, unknown>, options: Save
         store.load(carried ?? starting())
         // Nothing is stored yet: what is shown becomes the stored plan. In the browser that
         // waits for the first edit, as it always has.
-        setStatus(storage.where === 'database' ? 'saving' : 'saved')
-        if (storage.where === 'database') void flush()
+        const toDatabase = storage.where === 'database' && !readOnly()
+        setStatus(toDatabase ? 'saving' : 'saved')
+        if (toDatabase) void flush()
       }
       store.subscribe(() => {
         // Taking over what is stored is no edit. Anything else is, even an undo back to
         // the stored plan: the storage may hold a newer one by the time it is saved.
-        if (adopting) return
+        if (adopting || readOnly()) return
         if (status !== 'conflict') setStatus('saving')
         schedule(debounceMs)
       })

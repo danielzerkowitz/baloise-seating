@@ -460,3 +460,61 @@ describe('found in review', () => {
     rows.readVersion = readVersion
   })
 })
+
+describe('looking without changing', () => {
+  function openViewOnly(rows: PlanRows, mayEdit = { now: false }) {
+    const store = newStore()
+    const saver = createSaver(store, {
+      storage: databaseStorage(rows, 'main'),
+      starting: startingProject,
+      readOnly: () => !mayEdit.now,
+      debounceMs: 10,
+      retryMs: 50,
+    })
+    return { store, saver, mayEdit }
+  }
+
+  it('does not fill an empty database', async () => {
+    const rows = memoryRows()
+    const { saver } = openViewOnly(rows)
+
+    await saver.start()
+    await settle(saver)
+
+    expect(rows.table.size).toBe(0)
+    expect(saver.getStatus()).toBe('saved')
+  })
+
+  it('saves nothing, and saves again once changing is allowed', async () => {
+    const rows = memoryRows()
+    await openWindow(rows).saver.start()
+    await vi.advanceTimersByTimeAsync(20)
+    const { saver, store, mayEdit } = openViewOnly(rows)
+    await saver.start()
+
+    store.dispatch(rename('Not mine to change'))
+    await settle(saver)
+    expect(storedName(rows)).toBe('Office plan')
+    expect(saver.getStatus()).toBe('saved')
+
+    mayEdit.now = true
+    store.dispatch(rename('Now it is'))
+    await settle(saver)
+    expect(storedName(rows)).toBe('Now it is')
+  })
+
+  it('still picks up what others saved', async () => {
+    const rows = memoryRows()
+    const editor = openWindow(rows)
+    await editor.saver.start()
+    await settle(editor.saver)
+    const { saver, store } = openViewOnly(rows)
+    await saver.start()
+
+    editor.store.dispatch(rename('Changed by the editor'))
+    await settle(editor.saver)
+
+    expect(await saver.pullNewer()).toBe(true)
+    expect(store.getState().name).toBe('Changed by the editor')
+  })
+})

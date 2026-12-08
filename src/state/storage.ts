@@ -1,8 +1,9 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { normalizeProject } from '../domain/files'
 import type { Project } from '../domain/types'
 import { loadSavedProject, saveProject } from './persist'
 import { createPlanLibrary, planIdFromUrl, supabasePlanIndex, type PlanLibrary } from './plans'
+import { supabase } from './supabase'
 
 /* Where the plan is kept. With Supabase configured (see .env.example) that is one row of
    the `plans` table, shared by everyone who opens the app; otherwise this browser's own
@@ -61,7 +62,7 @@ export function databaseStorage(rows: PlanRows, planId: string | (() => Promise<
 
     async load() {
       const row = await rows.read(await id())
-      // Anyone with the app can write this row: read it as untrusted, like a file.
+      // Others write this row too: read it as untrusted, like a file.
       return row ? { project: normalizeProject(row.data), version: row.version } : null
     },
 
@@ -138,25 +139,12 @@ export const browserStorage: PlanStorage = {
 // The one in use
 // ---------------------------------------------------------------------------
 
-const env = import.meta.env
-/* Vercel's Supabase integration names its variables NEXT_PUBLIC_SUPABASE_*; set by hand
-   they are VITE_SUPABASE_*. Both are public by design: the key is the publishable (anon)
-   key, and the table's row level security decides what it may do. */
-const SUPABASE_URL: string | undefined = env.VITE_SUPABASE_URL || env.NEXT_PUBLIC_SUPABASE_URL
-const SUPABASE_KEY: string | undefined =
-  env.VITE_SUPABASE_PUBLISHABLE_KEY ||
-  env.VITE_SUPABASE_ANON_KEY ||
-  env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-  env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 /** The plan that opens when no version is marked as current. */
-const PLAN_ID: string = env.VITE_PLAN_ID || 'main'
+const PLAN_ID: string = import.meta.env.VITE_PLAN_ID || 'main'
 
 function chooseStorage(): { storage: PlanStorage; library: PlanLibrary | null } {
-  if (!SUPABASE_URL || !SUPABASE_KEY) return { storage: browserStorage, library: null }
-  const client = createClient(SUPABASE_URL, SUPABASE_KEY, {
-    // Nobody signs in: keep nothing in the browser.
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  })
+  const client = supabase
+  if (!client) return { storage: browserStorage, library: null }
   const asked = typeof window === 'undefined' ? null : planIdFromUrl(window.location.search)
   const library = createPlanLibrary(supabasePlanIndex(client), asked, PLAN_ID)
   return { storage: databaseStorage(supabaseRows(client), async () => (await library.open()).id), library }
