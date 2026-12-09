@@ -11,8 +11,8 @@ export const LIMITS = {
   notes: 2000,
   /** A team's short code on the plan. */
   code: 4,
-  /** A floor's sign. */
-  label: 3,
+  /** A floor's sign: "14.3" has to fit. */
+  label: 4,
   /** People in one team. */
   teamSize: 5000,
   /** Seats of one area, and seats one team holds in one area. */

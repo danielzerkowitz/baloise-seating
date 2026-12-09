@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react'
+import { LIMITS } from '../../domain/limits'
 import { findFloor, floorCapacity, planAspect } from '../../domain/model'
 import type { Floor, PlanImage } from '../../domain/types'
 import { dispatch, getProject, undoAction } from '../../state/store'
@@ -73,7 +74,7 @@ export function FloorProperties(props: { floor: Floor }) {
                 <DraftInput
                   id={id}
                   className="input"
-                  maxLength={3}
+                  maxLength={LIMITS.label}
                   aria-describedby={describedBy}
                   value={floor.label}
                   onChange={(label) =>

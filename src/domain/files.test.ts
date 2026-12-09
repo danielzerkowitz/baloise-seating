@@ -416,15 +416,17 @@ describe('normalizeProject repairs text', () => {
     expect(result.teams.map((t) => t.notes)).toEqual([' line one\nline two ', '', ''])
   })
 
-  it('cuts floor labels at 3 characters and makes a missing one from the name', () => {
+  it('cuts floor labels at 4 characters and makes a missing one from the name', () => {
     const cases: [Record<string, unknown>, string][] = [
       [{ name: 'Floor 12' }, '12'],
       [{ name: 'Ground floor', label: null }, 'G'],
       [{ name: 'Level -1', label: 9 }, '-1'],
       [{ name: '***', label: ['4'] }, '?'],
-      [{ name: 'Basement', label: 'LOWER' }, 'LOW'],
+      [{ name: 'Basement', label: 'LOWER' }, 'LOWE'],
+      [{ name: 'Verdieping 14.3' }, '14.3'],
+      [{ name: 'Floor 14', label: '14.3' }, '14.3'],
       [{ name: 'Floor 4', label: '4A' }, '4A'],
-      [{ name: 'Lobby', label: '😀😀' }, '😀'],
+      [{ name: 'Lobby', label: '😀😀😀' }, '😀😀'],
       [{ label: 'X' }, 'X'],
       // What the planner typed stays as typed, also when that is nothing.
       [{ name: 'Floor 5', label: '' }, ''],

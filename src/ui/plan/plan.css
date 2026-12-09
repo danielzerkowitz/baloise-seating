@@ -90,6 +90,11 @@
   font-size: var(--sign-lg);
 }
 
+/* A sign of four characters, "14.3", is wider than the rail at the full size. */
+.plan-floor__label--long {
+  font-size: 2rem;
+}
+
 .plan-floor__count {
   font-size: var(--text-lg);
 }

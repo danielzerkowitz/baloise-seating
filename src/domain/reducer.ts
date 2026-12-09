@@ -307,7 +307,7 @@ function fitTeam(project: Project, team: Team, colorsInUse: readonly string[]): 
   return fits ? team : fitted
 }
 
-/** The same for a floor that is handed over as a whole: a sign of at most three characters,
+/** The same for a floor that is handed over as a whole: a sign of at most four characters,
  *  whole seat counts and rectangles inside the plan. A floor that fits already is returned
  *  as it is. */
 function fitFloor(floor: Floor): Floor {
@@ -319,7 +319,7 @@ function fitFloor(floor: Floor): Floor {
     changed = true
     return { ...area, capacity, rect }
   })
-  const label = floor.label.slice(0, 3)
+  const label = floor.label.slice(0, LIMITS.label)
   return changed || label !== floor.label ? { ...floor, label, areas } : floor
 }
 

@@ -1028,6 +1028,9 @@ describe('floorLabelFromName', () => {
     ['Level 12', '12'],
     ['Floor -1', '-1'],
     ['Verdieping 3', '3'],
+    ['Verdieping 14.3', '14.3'],
+    ['14.3', '14.3'],
+    ['Floor 4. North', '4'],
     ['basement', 'B'],
     ['étage', 'É'],
     ['  mezzanine', 'M'],
@@ -1035,9 +1038,11 @@ describe('floorLabelFromName', () => {
     expect(floorLabelFromName(name)).toBe(label)
   })
 
-  it('never makes a label of more than three characters', () => {
-    expect(floorLabelFromName('Floor 12345')).toBe('123')
-    expect(floorLabelFromName('Floor -123')).toBe('-12')
+  it('never makes a label of more than four characters', () => {
+    expect(floorLabelFromName('Floor 12345')).toBe('1234')
+    expect(floorLabelFromName('Floor -1234')).toBe('-123')
+    expect(floorLabelFromName('Floor 14.35')).toBe('14.3')
+    expect(floorLabelFromName('Floor 123.4')).toBe('123')
   })
 
   it('answers "?" when the name has neither a digit nor a letter', () => {
@@ -1053,11 +1058,11 @@ describe('makeFloor', () => {
     expect(made.id).toMatch(/^floor-/)
   })
 
-  it('takes over a label, a drawing and areas, and cuts the label to three characters', () => {
+  it('takes over a label, a drawing and areas, and cuts the label to four characters', () => {
     const drawing = { src: 'data:image/png;base64,AAAA', width: 800, height: 400 }
     const areas = [area('x1', 4)]
     expect(makeFloor({ name: 'Annex', label: 'AX', plan: drawing, areas })).toMatchObject({ label: 'AX', plan: drawing, areas })
-    expect(makeFloor({ name: 'Annex', label: 'ANNEX' }).label).toBe('ANN')
+    expect(makeFloor({ name: 'Annex', label: 'ANNEX' }).label).toBe('ANNE')
   })
 
   it('gives every floor a new id', () => {
@@ -1076,9 +1081,9 @@ describe('copyFloor', () => {
     expect(copy.label).toBe('5')
   })
 
-  it('uses a given label, cut to three characters', () => {
+  it('uses a given label, cut to four characters', () => {
     expect(copyFloor(original, 'Annex', 'AX').label).toBe('AX')
-    expect(copyFloor(original, 'Annex', 'ANNEX').label).toBe('ANN')
+    expect(copyFloor(original, 'Annex', 'ANNEX').label).toBe('ANNE')
   })
 
   it('gives every area a new id', () => {

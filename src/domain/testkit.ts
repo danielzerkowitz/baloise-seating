@@ -107,7 +107,7 @@ export function violations(p: Project): string[] {
   for (const f of p.floors) {
     if (floorIds.has(f.id)) out.push(`duplicate floor id ${f.id}`)
     floorIds.add(f.id)
-    if (f.label.length > 3) out.push(`floor ${f.id}: label longer than 3 characters`)
+    if (f.label.length > 4) out.push(`floor ${f.id}: label longer than 4 characters`)
     for (const a of f.areas) {
       if (areaKinds.has(a.id)) out.push(`duplicate area id ${a.id}`)
       areaKinds.set(a.id, a.kind)

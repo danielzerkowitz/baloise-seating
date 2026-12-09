@@ -978,7 +978,7 @@ describe('floor/add', () => {
     }
     const next = add(plan(), rough)
     const added = floorOf(next, '3')
-    expect(added.label).toBe('THR')
+    expect(added.label).toBe('THRE')
     expect(added.areas.map((a) => a.capacity)).toEqual([3, 0, 6])
     expect(added.areas[0]?.rect).toEqual({ x: 0.5, y: 0, w: 0.5, h: 0.25 })
     expect(added.areas[1]?.rect).toEqual({ x: 0, y: 0.5, w: 0.01, h: 0.25 })
@@ -1001,8 +1001,9 @@ describe('floor/update', () => {
     expect(next.teams).toBe(p.teams)
   })
 
-  it('cuts the label to three characters', () => {
-    expect(floorOf(update(plan(), { label: 'GROUND' }), '1').label).toBe('GRO')
+  it('cuts the label to four characters', () => {
+    expect(floorOf(update(plan(), { label: '14.3' }), '1').label).toBe('14.3')
+    expect(floorOf(update(plan(), { label: 'GROUND' }), '1').label).toBe('GROU')
   })
 
   it('sets, replaces and removes the drawing', () => {
@@ -1492,7 +1493,7 @@ describe('violations', () => {
     ['an attendance of zero', () => withTeam({ attendance: 0 }), /attendance 0 outside/],
     ['an attendance above one', () => withTeam({ attendance: 1.5 }), /attendance 1.5 outside/],
     ['a preferred floor that does not exist', () => withTeam({ homeFloorId: 'ghost' }), /preferred floor is missing/],
-    ['a floor label of four characters', () => withFloor({ label: 'FOUR' }), /label longer than 3 characters/],
+    ['a floor label of five characters', () => withFloor({ label: 'FIFTH' }), /label longer than 4 characters/],
     ['a capacity that is not whole', () => withArea({ capacity: 2.5 }), /capacity 2.5/],
     ['a negative capacity', () => withArea({ capacity: -1 }), /capacity -1/],
     ['a rectangle that sticks out to the right', () => withRect({ x: 0.95 }), /area a1: rectangle outside the plan/],

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent } from 'react'
+import { LIMITS } from '../../domain/limits'
 import { copyFloor, findFloor, floorLabelFromName, makeFloor } from '../../domain/model'
 import type { Floor, PlanImage, Project } from '../../domain/types'
 import { dispatch } from '../../state/store'
@@ -132,7 +133,7 @@ export function AddFloorDialog(props: {
               <input
                 id={id}
                 className="input"
-                maxLength={3}
+                maxLength={LIMITS.label}
                 value={sign ?? floorLabelFromName(name)}
                 aria-describedby={describedBy}
                 onChange={(e) => setSign(e.target.value)}

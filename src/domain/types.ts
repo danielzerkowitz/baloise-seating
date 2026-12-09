@@ -81,7 +81,7 @@ export interface Floor {
   id: Id
   /** "Floor 4" */
   name: string
-  /** The floor's sign: one to three characters shown large, "4", "G", "-1". */
+  /** The floor's sign: one to four characters shown large, "4", "G", "-1", "14.3". */
   label: string
   /** Null for a floor without a drawing: areas are then placed on a blank sheet. */
   plan: PlanImage | null

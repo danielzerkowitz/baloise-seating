@@ -3,6 +3,7 @@ import { floorLoad } from '../../domain/model'
 import { WEEKDAY_NAME, type Id, type Project, type Weekday } from '../../domain/types'
 import { setUi } from '../../state/ui'
 import { Meter, SeverityIcon } from '../primitives'
+import { cx } from '../sheet/Sheet'
 
 /** The building as a stack of floors, top floor first, with how full each is on the shown
  *  day. Picks the floor the plan shows. */
@@ -34,7 +35,9 @@ export function FloorStack(props: {
               title={floor.name}
               onClick={() => setUi({ floorId: floor.id, selectedAreaId: null })}
             >
-              <span className="plan-floor__label sign">{floor.label}</span>
+              <span className={cx('plan-floor__label sign', floor.label.length > 3 && 'plan-floor__label--long')}>
+                {floor.label}
+              </span>
               <span className="plan-floor__count sign">
                 {load.usedDesks}/{load.capacity.desks}
               </span>

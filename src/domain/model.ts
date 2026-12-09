@@ -1,4 +1,5 @@
 import { nextTeamColor } from './color'
+import { LIMITS } from './limits'
 import {
   DEFAULT_SETTINGS,
   SCHEMA_VERSION,
@@ -509,10 +510,12 @@ export function makeTeam(project: Project, input: NewTeamInput): Team {
   }
 }
 
-/** A sign label from a floor name: "Floor 4" gives "4", "Ground floor" gives "G". */
+/** A sign label from a floor name: "Floor 4" gives "4", "Floor 14.3" gives "14.3", "Ground
+ *  floor" gives "G". */
 export function floorLabelFromName(name: string): string {
-  const number = /-?\d+/.exec(name)
-  if (number) return number[0].slice(0, 3)
+  const number = /-?\d+(?:\.\d+)?/.exec(name)
+  // Cut to what a sign holds, and not in a way that leaves the point at the end.
+  if (number) return number[0].slice(0, LIMITS.label).replace(/\.$/, '')
   const letter = /\p{L}/u.exec(name)
   return letter ? letter[0].toUpperCase() : '?'
 }
@@ -521,7 +524,7 @@ export function makeFloor(input: { name: string; label?: string; plan?: PlanImag
   return {
     id: newId('floor'),
     name: input.name,
-    label: (input.label ?? floorLabelFromName(input.name)).slice(0, 3),
+    label: (input.label ?? floorLabelFromName(input.name)).slice(0, LIMITS.label),
     plan: input.plan ?? null,
     areas: input.areas ?? [],
   }
@@ -533,7 +536,7 @@ export function copyFloor(floor: Floor, name: string, label?: string): Floor {
     ...floor,
     id: newId('floor'),
     name,
-    label: (label ?? floorLabelFromName(name)).slice(0, 3),
+    label: (label ?? floorLabelFromName(name)).slice(0, LIMITS.label),
     areas: floor.areas.map((a) => ({ ...a, id: newId('area'), rect: { ...a.rect } })),
   }
 }
