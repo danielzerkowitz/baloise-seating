@@ -265,7 +265,7 @@ describe('PrintRoot', () => {
     const cells = (row: HTMLElement) => within(row).getAllByRole('cell').map((cell) => cell.textContent)
     const [, team, total] = within(page).getAllByRole('row')
     if (!team || !total) throw new Error('The table has too few rows')
-    expect(cells(team)).toEqual(['Alpha', 'Non-Life', 'Claims ART', '4', '4', '', 'Floor 4: NE 1', '', 'not seated', ''])
+    expect(cells(team)).toEqual(['Alpha', 'Non-Life', 'Claims ART', '4', '', '4 · Floor 4: NE 1', '', '4 · not seated', ''])
     expect(cells(total)).toEqual([
       'Desks assigned',
       '0 of 66 desks',

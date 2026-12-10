@@ -110,7 +110,6 @@ export function QuickAddRow(props: {
           onKeyDown={addOnEnter}
         />
       </td>
-      <td className="teams-td" />
       {WEEKDAYS.map((day) => (
         <td key={day} className="teams-td">
           <button

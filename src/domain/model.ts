@@ -59,14 +59,27 @@ function cachedPerProjectDay<T>(compute: (project: Project, day: Weekday) => T):
 // Teams
 // ---------------------------------------------------------------------------
 
-/** Seats a team needs on a team day: its size times the expected attendance, rounded up.
- *  A team with people always needs at least one seat. */
-export function seatsNeeded(team: Team, settings: Settings): number {
+/** Seats a team needs on a team day without a number of its own: its size times the
+ *  expected attendance, rounded up. A team with people always needs at least one seat. */
+export function defaultSeats(team: Team, settings: Settings): number {
   if (!(team.size > 0)) return 0
   const rate = team.attendance ?? settings.attendance
   // Round away floating point noise before rounding up: 10 x 0.8 must give 8, not 9.
   const exact = Math.round(team.size * rate * 1e6) / 1e6
   return Math.max(1, Math.ceil(exact))
+}
+
+/** Seats a team needs on a day: the people the planner planned for that day, or, for a
+ *  team day without a number of its own, `defaultSeats`. Zero on a day that is not a team
+ *  day. */
+export function seatsNeeded(team: Team, settings: Settings, day: Weekday): number {
+  if (!team.days.includes(day)) return 0
+  return team.dayPeople[day] ?? defaultSeats(team, settings)
+}
+
+/** The most seats the team needs on any of its team days. */
+export function mostSeatsNeeded(team: Team, settings: Settings): number {
+  return Math.max(0, ...team.days.map((day) => seatsNeeded(team, settings, day)))
 }
 
 export function isTeamDay(team: Team, day: Weekday): boolean {
@@ -262,7 +275,7 @@ export interface TeamDayStatus {
 
 export function teamDayStatus(project: Project, team: Team, day: Weekday): TeamDayStatus {
   const planned = team.days.includes(day)
-  const needed = planned ? seatsNeeded(team, project.settings) : 0
+  const needed = seatsNeeded(team, project.settings, day)
   const seating = seatingOn(team, day)
   const areas = indexAreas(project)
   let inDesks = 0
@@ -502,6 +515,7 @@ export function makeTeam(project: Project, input: NewTeamInput): Team {
     artId: org.artId,
     wishes: wishesFromDays(days),
     days,
+    dayPeople: {},
     attendance: input.attendance ?? null,
     homeFloorId: input.homeFloorId ?? null,
     seating: {},

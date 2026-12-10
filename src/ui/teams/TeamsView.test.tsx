@@ -70,9 +70,9 @@ function teamNamed(name: string): Team {
   return found
 }
 
-/** The cell of a team on a weekday, e.g. dayCell('Claims Intake', 'Tuesday'). */
-function dayCell(team: string, weekday: string): HTMLElement {
-  return screen.getByRole('button', { name: new RegExp(`^${team}, ${weekday}:`) })
+/** The field of a team on a weekday, e.g. dayCell('Claims Intake', 'Tuesday'). */
+function dayCell(team: string, weekday: string): HTMLInputElement {
+  return screen.getByRole<HTMLInputElement>('textbox', { name: `People of ${team} to plan on ${weekday}` })
 }
 
 beforeEach(() => {
@@ -95,9 +95,9 @@ describe('without teams', () => {
     expect(screen.getByRole('heading', { name: 'No teams yet' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Try with example teams' })).toBeTruthy()
     expect(screen.queryByRole('table')).toBeNull()
-    // The assumptions stay.
-    expect(screen.getByLabelText('Expected attendance')).toBeTruthy()
+    // The assumption stays.
     expect(screen.getByLabelText('Keep free')).toBeTruthy()
+    expect(screen.queryByLabelText('Expected attendance')).toBeNull()
   })
 
   it('"Add team" shows the table with the focus in the row for a new team', async () => {
@@ -139,92 +139,77 @@ describe('with the example teams', () => {
     expect(screen.getByText('needs overflow seats')).toBeTruthy()
     expect(screen.getByText('52 free')).toBeTruthy()
 
-    expect(dayCell('Claims Intake', 'Tuesday').getAttribute('aria-label')).toBe(
-      'Claims Intake, Tuesday: planned team day, wanted, not seated yet',
-    )
-    expect(dayCell('Claims Intake', 'Tuesday').getAttribute('aria-pressed')).toBe('true')
-    expect(dayCell('Claims Intake', 'Wednesday').getAttribute('aria-label')).toBe(
-      'Claims Intake, Wednesday: not planned, could also come',
-    )
-    expect(dayCell('Claims Intake', 'Friday').getAttribute('aria-label')).toBe(
-      'Claims Intake, Friday: not planned, not asked',
-    )
-    expect(screen.getAllByText('Not seated yet')).toHaveLength(10)
-    expect(screen.getByText('Click a day to switch it on or off. Right-click for more.')).toBeTruthy()
+    // A planned day shows the people to plan; a day that is not planned is empty.
+    expect(dayCell('Claims Intake', 'Tuesday').value).toBe('9')
+    expect(dayCell('Claims Intake', 'Wednesday').value).toBe('')
+    expect(dayCell('Claims Intake', 'Friday').value).toBe('')
+    expect(screen.getByRole('rowheader', { name: 'People per day' })).toBeTruthy()
+    // Only the people: no column for seats, none for where a team sits.
+    expect(screen.getByRole('columnheader', { name: 'People' })).toBeTruthy()
+    expect(screen.queryByRole('columnheader', { name: 'Seats' })).toBeNull()
+    expect(screen.queryByRole('columnheader', { name: 'Where' })).toBeNull()
     // One floor: nobody is asked which floor they prefer.
     expect(screen.queryByRole('columnheader', { name: 'Floor' })).toBeNull()
   })
 
-  it('describes where a team sits and how far its seating is', () => {
-    const intake = teamNamed('Claims Intake')
-    dispatch({ type: 'seat/set', teamId: intake.id, areaId: 'f4-nw1', seats: 6, scope: 'all' })
-    dispatch({ type: 'seat/set', teamId: intake.id, areaId: 'f4-ne1', seats: 1, scope: 'thu' })
-    renderView()
-    expect(dayCell('Claims Intake', 'Tuesday').getAttribute('aria-label')).toBe(
-      'Claims Intake, Tuesday: planned team day, wanted, 6 of 9 seats',
-    )
-    expect(within(dayCell('Claims Intake', 'Tuesday')).getByText('6/9')).toBeTruthy()
-    expect(dayCell('Claims Intake', 'Thursday').getAttribute('aria-label')).toBe(
-      'Claims Intake, Thursday: planned team day, wanted, 7 of 9 seats',
-    )
-    // "Where" is the first team day; the day that differs from it is named.
-    expect(screen.getByRole('button', { name: 'Floor 4: NW 1' })).toBeTruthy()
-    expect(screen.getByText('differs on Thu')).toBeTruthy()
-  })
-
   describe('a day cell', () => {
-    it('switches a day on and off with a click', async () => {
+    it('plans a day for the number of people typed in it', async () => {
       const user = renderView()
-      await user.click(dayCell('Claims Intake', 'Monday'))
+      await user.type(dayCell('Claims Intake', 'Monday'), '5')
       expect(teamNamed('Claims Intake').days).toEqual(['mon', 'tue', 'thu'])
+      expect(teamNamed('Claims Intake').dayPeople).toEqual({ mon: 5 })
       expect(teamNamed('Claims Intake').wishes.mon).toBe('want')
-
-      await user.click(dayCell('Claims Intake', 'Monday'))
-      expect(teamNamed('Claims Intake').days).toEqual(['tue', 'thu'])
-      expect(teamNamed('Claims Intake').wishes.mon).toBe('none')
+      // Monday's count follows: 14 seats before, 5 more now.
+      expect(screen.getByRole('img', { name: 'Monday: 19 seats needed, 66 desks to plan with' })).toBeTruthy()
       expect(violations(getProject())).toEqual([])
     })
 
-    it('keeps what the team said when a day the planner chose is switched off', async () => {
+    it('changes the people of a planned day, and keeps the day while the field is empty', async () => {
+      const user = renderView()
+      const tuesday = dayCell('Claims Intake', 'Tuesday')
+      await user.clear(tuesday)
+      // An emptied field on the way to another number does not take the day off yet.
+      expect(teamNamed('Claims Intake').days).toEqual(['tue', 'thu'])
+      await user.type(tuesday, '12')
+      expect(teamNamed('Claims Intake').dayPeople).toEqual({ tue: 12 })
+      await user.tab()
+      expect(tuesday.value).toBe('12')
+      // Thursday still follows the size of the team.
+      expect(dayCell('Claims Intake', 'Thursday').value).toBe('9')
+    })
+
+    it('takes a day off the plan when it is left empty or at 0', async () => {
+      const user = renderView()
+      await user.clear(dayCell('Claims Intake', 'Tuesday'))
+      await user.tab()
+      expect(teamNamed('Claims Intake').days).toEqual(['thu'])
+      expect(teamNamed('Claims Intake').wishes.tue).toBe('none')
+      expect(dayCell('Claims Intake', 'Tuesday').value).toBe('')
+
+      await user.type(dayCell('Claims Intake', 'Thursday'), '0{Enter}')
+      expect(teamNamed('Claims Intake').days).toEqual([])
+      expect(violations(getProject())).toEqual([])
+    })
+
+    it('takes back a typed number as one step', async () => {
+      const user = renderView()
+      await user.type(dayCell('Claims Intake', 'Monday'), '12')
+      expect(teamNamed('Claims Intake').dayPeople).toEqual({ mon: 12 })
+      act(() => undo())
+      expect(teamNamed('Claims Intake').days).toEqual(['tue', 'thu'])
+      expect(dayCell('Claims Intake', 'Monday').value).toBe('')
+    })
+
+    it('takes only digits', async () => {
+      const user = renderView()
+      await user.type(dayCell('Claims Intake', 'Monday'), 'a7b')
+      expect(teamNamed('Claims Intake').dayPeople).toEqual({ mon: 7 })
+      expect(dayCell('Claims Intake', 'Monday').value).toBe('7')
+    })
+
+    it('opens a menu on right click with the ways to move the day, and moves it with its people', async () => {
       const intake = teamNamed('Claims Intake')
-      dispatch({ type: 'team/setPlanned', id: intake.id, day: 'wed', planned: true })
-      const user = renderView()
-      expect(dayCell('Claims Intake', 'Wednesday').getAttribute('aria-label')).toBe(
-        'Claims Intake, Wednesday: planned team day, could also come, not seated yet',
-      )
-      await user.click(dayCell('Claims Intake', 'Wednesday'))
-      expect(teamNamed('Claims Intake').days).toEqual(['tue', 'thu'])
-      expect(teamNamed('Claims Intake').wishes.wed).toBe('can')
-    })
-
-    it('plans a wanted day that was taken off the plan without touching the wish', async () => {
-      const intake = teamNamed('Claims Intake')
-      dispatch({ type: 'team/setPlanned', id: intake.id, day: 'tue', planned: false })
-      const user = renderView()
-      expect(dayCell('Claims Intake', 'Tuesday').getAttribute('aria-label')).toBe(
-        'Claims Intake, Tuesday: not planned, wanted',
-      )
-      await user.click(dayCell('Claims Intake', 'Tuesday'))
-      expect(teamNamed('Claims Intake').days).toEqual(['tue', 'thu'])
-      expect(teamNamed('Claims Intake').wishes.tue).toBe('want')
-    })
-
-    it('records what the team said with the letter keys', async () => {
-      const user = renderView()
-      dayCell('Claims Intake', 'Friday').focus()
-      await user.keyboard('x')
-      expect(teamNamed('Claims Intake').wishes.fri).toBe('cannot')
-      await user.keyboard('c')
-      expect(teamNamed('Claims Intake').wishes.fri).toBe('can')
-      await user.keyboard('w')
-      expect(teamNamed('Claims Intake').wishes.fri).toBe('want')
-      expect(teamNamed('Claims Intake').days).toEqual(['tue', 'thu', 'fri'])
-      await user.keyboard('n')
-      expect(teamNamed('Claims Intake').wishes.fri).toBe('none')
-      expect(teamNamed('Claims Intake').days).toEqual(['tue', 'thu'])
-    })
-
-    it('opens a menu on right click, with what the team said and the ways to move the day', async () => {
+      dispatch({ type: 'team/setDayPeople', id: intake.id, day: 'tue', people: 6 })
       const user = renderView()
       fireEvent.contextMenu(dayCell('Claims Intake', 'Tuesday'))
       const menu = screen.getByRole('menu', { name: 'Claims Intake on Tuesday' })
@@ -232,66 +217,24 @@ describe('with the example teams', () => {
         .getAllByRole('menuitem')
         .map((item) => item.textContent)
       expect(labels).toEqual([
-        'Wants this dayW',
-        'Could also comeC',
-        'Not askedN',
-        'Cannot comeX',
-        'Take off the plan',
         'Move this team day to Monday',
         'Move this team day to Wednesday',
         'Move this team day to Friday',
         'Show on the plan',
       ])
-      expect(within(menu).getByRole('menuitem', { name: 'Wants this day' }).getAttribute('aria-current')).toBe('true')
-      expect(within(menu).getByRole('menuitem', { name: 'Cannot come' }).getAttribute('aria-current')).toBeNull()
 
       await user.click(within(menu).getByRole('menuitem', { name: 'Move this team day to Friday' }))
       expect(teamNamed('Claims Intake').days).toEqual(['thu', 'fri'])
-      // The wishes stay: Tuesday is now a wanted day that is not planned.
-      expect(teamNamed('Claims Intake').wishes.tue).toBe('want')
+      expect(teamNamed('Claims Intake').dayPeople).toEqual({ fri: 6 })
+      expect(dayCell('Claims Intake', 'Friday').value).toBe('6')
       expect(screen.queryByRole('menu')).toBeNull()
       expect(screen.getByText('Moved Claims Intake from Tuesday to Friday')).toBeTruthy()
-      expect(document.activeElement).toBe(dayCell('Claims Intake', 'Tuesday'))
     })
 
-    it('offers less for a day that is not planned', () => {
+    it('has no menu for a day that is not planned', () => {
       renderView()
       fireEvent.contextMenu(dayCell('Claims Intake', 'Friday'))
-      const labels = screen.getAllByRole('menuitem').map((item) => item.textContent)
-      expect(labels).toEqual(['Wants this dayW', 'Could also comeC', 'Not askedN', 'Cannot comeX', 'Plan this day'])
-    })
-
-    it('sets what the team said from the menu, also with its letter', async () => {
-      const user = renderView()
-      fireEvent.contextMenu(dayCell('Claims Intake', 'Friday'))
-      await user.click(screen.getByRole('menuitem', { name: 'Cannot come' }))
-      expect(teamNamed('Claims Intake').wishes.fri).toBe('cannot')
-
-      fireEvent.contextMenu(dayCell('Claims Intake', 'Friday'))
-      await user.keyboard('c')
-      expect(teamNamed('Claims Intake').wishes.fri).toBe('can')
       expect(screen.queryByRole('menu')).toBeNull()
-    })
-
-    it('plans a day against what the team said, and shows that', async () => {
-      const intake = teamNamed('Claims Intake')
-      dispatch({ type: 'team/setWish', id: intake.id, day: 'fri', wish: 'cannot' })
-      const user = renderView()
-      fireEvent.contextMenu(dayCell('Claims Intake', 'Friday'))
-      await user.click(screen.getByRole('menuitem', { name: 'Plan this day' }))
-      expect(teamNamed('Claims Intake').days).toEqual(['tue', 'thu', 'fri'])
-      expect(teamNamed('Claims Intake').wishes.fri).toBe('cannot')
-      expect(dayCell('Claims Intake', 'Friday').getAttribute('aria-label')).toBe(
-        'Claims Intake, Friday: planned team day, cannot come, not seated yet',
-      )
-    })
-
-    it('takes a wanted day off the plan and keeps the wish', async () => {
-      const user = renderView()
-      fireEvent.contextMenu(dayCell('Claims Intake', 'Tuesday'))
-      await user.click(screen.getByRole('menuitem', { name: 'Take off the plan' }))
-      expect(teamNamed('Claims Intake').days).toEqual(['thu'])
-      expect(teamNamed('Claims Intake').wishes.tue).toBe('want')
     })
 
     it('works the menu from the keyboard and gives the focus back to the cell', async () => {
@@ -303,32 +246,11 @@ describe('with the example teams', () => {
       expect(document.activeElement).toBe(items[0])
       await user.keyboard('{ArrowDown}')
       expect(document.activeElement).toBe(items[1])
-      await user.keyboard('{ArrowUp}{ArrowUp}')
-      expect(document.activeElement).toBe(items[items.length - 1])
       await user.keyboard('{Escape}')
       expect(screen.queryByRole('menu')).toBeNull()
       expect(document.activeElement).toBe(cell)
       // The arrow keys in the menu did not move anything in the table.
       expect(teamNamed('Claims Intake').days).toEqual(['tue', 'thu'])
-    })
-
-    it('leaves the menu with Tab and carries on from the cell', async () => {
-      const user = renderView()
-      dayCell('Claims Intake', 'Tuesday').focus()
-      await user.keyboard('{ContextMenu}')
-      expect(screen.getByRole('menu')).toBeTruthy()
-      await user.tab()
-      expect(screen.queryByRole('menu')).toBeNull()
-      // The small menu button in the cell is not a stop: the next stop is the next day.
-      expect(document.activeElement).toBe(dayCell('Claims Intake', 'Wednesday'))
-    })
-
-    it('opens the menu from the small button in the cell and closes it on a press elsewhere', async () => {
-      const user = renderView()
-      await user.click(screen.getByRole('button', { name: 'More for Claims Intake on Tuesday' }))
-      expect(screen.getByRole('menu', { name: 'Claims Intake on Tuesday' })).toBeTruthy()
-      await user.click(screen.getByRole('heading', { name: 'Teams and days' }))
-      expect(screen.queryByRole('menu')).toBeNull()
     })
 
     it('shows the team on the plan', async () => {
@@ -344,7 +266,8 @@ describe('with the example teams', () => {
 
     it('moves the focus between the cells with the arrow keys', async () => {
       const user = renderView()
-      dayCell('Claims Intake', 'Tuesday').focus()
+      // Arriving in a field selects its number, so left and right move on straight away.
+      await user.click(dayCell('Claims Intake', 'Tuesday'))
       await user.keyboard('{ArrowRight}')
       expect(document.activeElement).toBe(dayCell('Claims Intake', 'Wednesday'))
       await user.keyboard('{ArrowDown}')
@@ -358,6 +281,17 @@ describe('with the example teams', () => {
       dayCell('Architecture', 'Friday').focus()
       await user.keyboard('{ArrowDown}')
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Friday for the new team' }))
+    })
+
+    it('moves left and right through a typed number before it leaves the field', async () => {
+      const user = renderView()
+      const monday = dayCell('Claims Intake', 'Monday')
+      await user.type(monday, '12')
+      await user.keyboard('{ArrowLeft}{ArrowLeft}')
+      expect(document.activeElement).toBe(monday)
+      expect(monday.selectionStart).toBe(0)
+      await user.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}')
+      expect(document.activeElement).toBe(dayCell('Claims Intake', 'Tuesday'))
     })
   })
 
@@ -396,7 +330,8 @@ describe('with the example teams', () => {
       expect(current().size).toBe(9)
       await user.type(people, '14')
       expect(current().size).toBe(14)
-      expect(screen.getByRole('button', { name: 'Seats for Claims Desk: 14' })).toBeTruthy()
+      // A day without a number of its own plans the whole team.
+      expect(dayCell('Claims Desk', 'Tuesday').value).toBe('14')
       expect(violations(getProject())).toEqual([])
     })
 
@@ -470,33 +405,6 @@ describe('with the example teams', () => {
       expect(teamNamed('Claims Intake').color).toBe('#12ab9f')
       await user.keyboard('{Enter}')
       expect(screen.queryByRole('dialog', { name: 'Colour of Claims Intake' })).toBeNull()
-    })
-
-    it('gives a team its own expected attendance and takes it back', async () => {
-      const user = renderView()
-      await user.click(screen.getByRole('button', { name: 'Seats for Claims Intake: 9' }))
-      const popover = screen.getByRole('dialog', { name: 'Expected attendance for Claims Intake' })
-      const field = within(popover).getByRole<HTMLInputElement>('spinbutton')
-      expect(document.activeElement).toBe(field)
-      expect(field.value).toBe('100')
-      await user.clear(field)
-      await user.type(field, '50')
-      expect(teamNamed('Claims Intake').attendance).toBe(0.5)
-      expect(screen.getByRole('button', { name: 'Seats for Claims Intake: 5, at 50%' })).toBeTruthy()
-
-      await user.click(within(popover).getByRole('button', { name: "Use the plan's setting" }))
-      expect(teamNamed('Claims Intake').attendance).toBeNull()
-      expect(screen.queryByRole('dialog', { name: 'Expected attendance for Claims Intake' })).toBeNull()
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Seats for Claims Intake: 9' }))
-    })
-
-    it('closes the attendance of a team on Enter and stays closed', async () => {
-      const user = renderView()
-      const seats = screen.getByRole('button', { name: 'Seats for Claims Intake: 9' })
-      await user.click(seats)
-      await user.keyboard('{Enter}')
-      expect(screen.queryByRole('dialog', { name: 'Expected attendance for Claims Intake' })).toBeNull()
-      expect(document.activeElement).toBe(seats)
     })
 
     it('duplicates a team and asks for the name of the copy', async () => {
@@ -628,31 +536,7 @@ describe('with the example teams', () => {
 
   })
 
-  describe('the assumptions', () => {
-    it('plans seats for the expected attendance', async () => {
-      const user = renderView()
-      const attendance = screen.getByLabelText<HTMLInputElement>('Expected attendance')
-      expect(attendance.value).toBe('100')
-      await user.clear(attendance)
-      await user.type(attendance, '8')
-      // "8" on the way to "80" is below the range: nothing changes yet.
-      expect(getProject().settings.attendance).toBe(1)
-      await user.type(attendance, '0')
-      expect(getProject().settings.attendance).toBe(0.8)
-      // 9 people at 80% need 8 seats.
-      expect(screen.getByRole('button', { name: 'Seats for Claims Intake: 8' })).toBeTruthy()
-    })
-
-    it('pulls a number outside the range into it when the field is left', async () => {
-      const user = renderView()
-      const attendance = screen.getByLabelText<HTMLInputElement>('Expected attendance')
-      await user.clear(attendance)
-      await user.type(attendance, '5')
-      await user.tab()
-      expect(getProject().settings.attendance).toBe(0.1)
-      expect(attendance.value).toBe('10')
-    })
-
+  describe('the assumption', () => {
     it('holds desks back', async () => {
       const user = renderView()
       const reserve = screen.getByLabelText<HTMLInputElement>('Keep free')
@@ -750,7 +634,8 @@ describe('with the example teams', () => {
       const desks = floor5.areas.find((area) => area.kind === 'desks')!
       dispatch({ type: 'seat/set', teamId: teamNamed('Underwriting').id, areaId: desks.id, seats: 4, scope: 'all' })
       const user = renderView()
-      await user.click(screen.getByRole('button', { name: `Floor 5: ${desks.name}` }))
+      await user.click(screen.getByRole('button', { name: 'More for Underwriting' }))
+      await user.click(screen.getByRole('menuitem', { name: 'Seat on the plan' }))
       const ui = getUi()
       expect(ui.view).toBe('plan')
       expect(ui.floorId).toBe(floor5.id)
@@ -881,14 +766,6 @@ describe('with a single team', () => {
     expect(getProject().teams).toEqual([])
     expect(screen.getByRole('table', { name: 'Teams and their team days' })).toBeTruthy()
     expect(document.activeElement).toBe(screen.getByPlaceholderText('New team'))
-  })
-
-  it('shows nothing under "Where" while the team has no team day', async () => {
-    const user = renderView()
-    expect(screen.getByRole('button', { name: 'Not seated yet' })).toBeTruthy()
-    await user.click(dayCell('Solo', 'Monday'))
-    expect(getProject().teams[0]?.days).toEqual([])
-    expect(screen.queryByRole('button', { name: 'Not seated yet' })).toBeNull()
   })
 })
 
@@ -1063,9 +940,9 @@ describe('grouped by domain and ART', () => {
       'Risk and Compliance',
       'Architecture',
     ])
-    // A heading sums up its teams: the people, and the seats needed on each day.
+    // A heading sums up its teams: the people, and the people to plan on each day.
     const cells = within(heading('Claims ART').closest('tr')!).getAllByRole('cell').map((cell) => cell.textContent)
-    expect(cells).toEqual(['21', '', '', '21', '', '21', '', ''])
+    expect(cells).toEqual(['21', '', '21', '', '21', '', ''])
   })
 
   it('closes and opens a heading', async () => {

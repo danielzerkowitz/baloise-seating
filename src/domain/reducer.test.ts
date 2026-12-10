@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { TEAM_COLORS } from './color'
 import { copyFloor, findFloor, findTeam, indexAreas, seatingOn } from './model'
 import { MAX_RESERVE, MIN_ATTENDANCE, reduce, type Action, type AreaPatch, type FloorPatch, type TeamPatch } from './reducer'
+import { LIMITS } from './limits'
 import { area, floor, project, team, violations } from './testkit'
 import {
   WEEKDAYS,
@@ -606,12 +607,82 @@ describe('team/moveDay', () => {
     expect(violations(other)).toEqual([])
   })
 
+  it('takes the people planned on the old day along, unless the new day has its own', () => {
+    const p = apply(start(), { type: 'team/setDayPeople', id: 'alpha', day: 'tue', people: 3 })
+    expect(teamOf(move(p, 'tue', 'fri'), 'alpha').dayPeople).toEqual({ fri: 3 })
+    const both = apply(p, { type: 'team/setDayPeople', id: 'alpha', day: 'thu', people: 2 })
+    expect(teamOf(move(both, 'tue', 'thu'), 'alpha').dayPeople).toEqual({ thu: 2 })
+    expect(violations(move(p, 'tue', 'fri'))).toEqual([])
+  })
+
   it('changes nothing when there is nothing to move', () => {
     const p = start()
     expect(move(p, 'tue', 'tue')).toBe(p)
     expect(move(p, 'wed', 'fri')).toBe(p)
     expect(move(p, 'wed', 'tue')).toBe(p)
     expect(move(p, 'tue', 'wed', 'ghost')).toBe(p)
+  })
+})
+
+describe('team/setDayPeople', () => {
+  const start = () =>
+    plan([
+      team('alpha', 4, ['tue', 'thu'], { a1: 4 }, {
+        wishes: { mon: 'none', tue: 'want', wed: 'cannot', thu: 'want', fri: 'can' },
+      }),
+    ])
+  const people = (p: Project, day: Weekday, n: number) =>
+    apply(p, { type: 'team/setDayPeople', id: 'alpha', day, people: n })
+
+  it('plans a day for that many people, without seats, and records it as wanted', () => {
+    const next = people(start(), 'wed', 6)
+    const alpha = teamOf(next, 'alpha')
+    expect(alpha.days).toEqual(['tue', 'wed', 'thu'])
+    expect(alpha.dayPeople).toEqual({ wed: 6 })
+    expect(alpha.wishes.wed).toBe('want')
+    expect(seatingOn(alpha, 'wed')).toEqual({})
+    expect(violations(next)).toEqual([])
+  })
+
+  it('changes the people of a planned day and keeps its seats', () => {
+    const next = people(start(), 'tue', 2)
+    const alpha = teamOf(next, 'alpha')
+    expect(alpha.days).toEqual(['tue', 'thu'])
+    expect(alpha.dayPeople).toEqual({ tue: 2 })
+    expect(seatingOn(alpha, 'tue')).toEqual({ a1: 4 })
+  })
+
+  it('takes the day off the plan at 0, with its people, its seats and the wish for it', () => {
+    const planned = people(start(), 'tue', 2)
+    const next = people(planned, 'tue', 0)
+    const alpha = teamOf(next, 'alpha')
+    expect(alpha.days).toEqual(['thu'])
+    expect(alpha.dayPeople).toEqual({})
+    expect(alpha.wishes.tue).toBe('none')
+    expect(violations(next)).toEqual([])
+  })
+
+  it('keeps whole numbers up to the largest team', () => {
+    expect(teamOf(people(start(), 'mon', 2.6), 'alpha').dayPeople).toEqual({ mon: 3 })
+    expect(teamOf(people(start(), 'mon', 1e9), 'alpha').dayPeople.mon).toBe(LIMITS.teamSize)
+    expect(teamOf(people(start(), 'mon', -4), 'alpha').days).toEqual(['tue', 'thu'])
+  })
+
+  it('changes nothing when the day already is as asked', () => {
+    const p = people(start(), 'tue', 3)
+    expect(people(p, 'tue', 3)).toBe(p)
+    expect(people(p, 'mon', 0)).toBe(p)
+    expect(apply(p, { type: 'team/setDayPeople', id: 'ghost', day: 'tue', people: 3 })).toBe(p)
+  })
+
+  it('lets go of the people of a day that leaves the plan in another way', () => {
+    const p = people(start(), 'tue', 3)
+    const off = apply(p, { type: 'team/setPlanned', id: 'alpha', day: 'tue', planned: false })
+    expect(teamOf(off, 'alpha').dayPeople).toEqual({})
+    const back = apply(off, { type: 'team/setPlanned', id: 'alpha', day: 'tue', planned: true })
+    // Back on the plan, the day plans the whole team again.
+    expect(teamOf(back, 'alpha').dayPeople).toEqual({})
+    expect(violations(off)).toEqual([])
   })
 })
 

@@ -58,9 +58,6 @@ function WeekPage(props: { project: Project; foot: ReactNode }) {
             <th scope="col" className="num">
               People
             </th>
-            <th scope="col" className="num">
-              Seats needed
-            </th>
             {WEEKDAYS.map((day) => (
               <th key={day} scope="col">
                 {WEEKDAY_NAME[day]}
@@ -71,7 +68,7 @@ function WeekPage(props: { project: Project; foot: ReactNode }) {
         <tbody>
           {project.teams.length === 0 ? (
             <tr>
-              <td colSpan={5 + WEEKDAYS.length} className="muted">
+              <td colSpan={4 + WEEKDAYS.length} className="muted">
                 There are no teams in this plan yet.
               </td>
             </tr>
@@ -89,14 +86,15 @@ function WeekPage(props: { project: Project; foot: ReactNode }) {
               <td className="num">
                 <span className="sign print-number">{team.size}</span>
               </td>
-              <td className="num">
-                <span className="sign print-number">{seatsNeeded(team, project.settings)}</span>
-              </td>
               {WEEKDAYS.map((day) => (
                 <td key={day}>
-                  {isTeamDay(team, day)
-                    ? describeSeating(project, team, day) || <span className="muted">not seated</span>
-                    : null}
+                  {isTeamDay(team, day) ? (
+                    <>
+                      <span className="sign print-number">{seatsNeeded(team, project.settings, day)}</span>
+                      {' · '}
+                      {describeSeating(project, team, day) || <span className="muted">not seated</span>}
+                    </>
+                  ) : null}
                 </td>
               ))}
             </tr>
@@ -104,7 +102,7 @@ function WeekPage(props: { project: Project; foot: ReactNode }) {
         </tbody>
         <tfoot>
           <tr className="print-row">
-            <td colSpan={5}>
+            <td colSpan={4}>
               <span className="print-total">Desks assigned</span>
             </td>
             {WEEKDAYS.map((day) => {

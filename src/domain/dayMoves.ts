@@ -52,7 +52,7 @@ export function suggestDayMoves(project: Project, day: Weekday, limit = 3): DayM
 
   const candidates: Candidate[] = []
   for (const [teamIndex, team] of project.teams.entries()) {
-    const seats = seatsNeeded(team, project.settings)
+    const seats = seatsNeeded(team, project.settings, day)
     if (!team.days.includes(day) || seats === 0) continue
     for (const [dayIndex, to] of WEEKDAYS.entries()) {
       const wish = team.wishes[to]

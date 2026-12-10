@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { autoSeat, type AutoSeatOptions, type AutoSeatResult } from './autoseat'
 import { FLOOR4_AREAS, FLOOR4_PLAN_SIZE } from './floor4'
 import { clusterAreas } from './geometry'
-import { dayOccupancy, seatingOn, seatsNeeded, sumSeats, teamDayStatus } from './model'
+import { dayOccupancy, mostSeatsNeeded, seatingOn, sumSeats, teamDayStatus } from './model'
 import { settleSeating } from './reducer'
 import { area, floor, project, row, team, violations } from './testkit'
 import {
@@ -126,6 +126,20 @@ describe('autoSeat: a team on an empty floor', () => {
     // Two areas in full and the remainder in a third, all next to each other.
     expect(Object.values(seating).sort()).toEqual([2, 4, 4])
     expect(clusterAreas(floorOf(p, '4'), Object.keys(seating))).toHaveLength(1)
+  })
+
+  it('seats the people planned on each day: what all days share, and the rest per day', () => {
+    const p = project(
+      [floor('4', row(['a', 'b', 'c'], 6))],
+      [team('alpha', 10, ['tue', 'thu'], {}, { dayPeople: { tue: 4, thu: 8 } })],
+    )
+    const alpha = teamOf(seat(p).project, 'alpha')
+    expect(sumSeats(seatingOn(alpha, 'tue'))).toBe(4)
+    expect(sumSeats(seatingOn(alpha, 'thu'))).toBe(8)
+    // Thursday keeps Tuesday's seats and adds to them.
+    const tue = seatingOn(alpha, 'tue')
+    const thu = seatingOn(alpha, 'thu')
+    for (const id of Object.keys(tue)) expect(thu[id] ?? 0).toBeGreaterThanOrEqual(tue[id] ?? 0)
   })
 
   it('seats the people expected in, not the whole team, when attendance is below 1', () => {
@@ -901,7 +915,7 @@ describe('autoSeat: a whole office', () => {
       expect(result.outcomes).toHaveLength(12)
       for (const outcome of result.outcomes) {
         const t = teamOf(result.project, outcome.teamId)
-        const needed = seatsNeeded(t, result.project.settings)
+        const needed = mostSeatsNeeded(t, result.project.settings)
         const seated = t.days.map((day) => teamDayStatus(result.project, t, day).seated)
         // A team was unseated when it came in, so a day is complete or empty.
         for (const seats of seated) expect([0, needed]).toContain(seats)
@@ -1022,7 +1036,7 @@ describe('autoSeat: random offices', () => {
           expect(after, where).toBe(before)
           continue
         }
-        const needed = seatsNeeded(before, p.settings)
+        const needed = mostSeatsNeeded(before, p.settings)
         let complete = 0
         for (const day of before.days) {
           const had = options.restart ? {} : seatingOn(before, day)

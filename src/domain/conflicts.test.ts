@@ -17,7 +17,7 @@ import {
   type Severity,
 } from './conflicts'
 import { FLOOR4_AREAS, FLOOR4_PLAN_SIZE } from './floor4'
-import { seatsNeeded } from './model'
+import { mostSeatsNeeded } from './model'
 import { area, floor, project, team, violations } from './testkit'
 import {
   WEEKDAYS,
@@ -1243,7 +1243,7 @@ function seatStateIds(p: Project): string[] {
         f.areas.reduce((sum, a) => sum + (a.kind === 'no-seating' ? 0 : (seats[a.id] ?? 0)), 0),
       )
       const seated = perFloor.reduce((sum, n) => sum + n, 0)
-      const needed = seatsNeeded(t, p.settings)
+      const needed = mostSeatsNeeded(t, p.settings)
       const firstFloor = p.floors[perFloor.findIndex((n) => n > 0)]
       const homeFloor = p.floors.find((f) => f.id === t.homeFloorId)
       const floorId = (firstFloor ?? homeFloor)?.id ?? '-'

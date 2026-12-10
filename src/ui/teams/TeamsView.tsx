@@ -78,7 +78,7 @@ export function TeamsView() {
           <div className="teams-heading">
             <h2 className="title">Teams and days</h2>
             <p className="muted teams-intro">
-              Enter each team, its size and the days it wants to come in. A filled day is a planned team day.
+              Enter each team, its size, and how many of its people to plan on each day.
             </p>
           </div>
           <div className="row row--wrap">

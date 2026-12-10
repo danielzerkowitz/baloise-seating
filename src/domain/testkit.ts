@@ -62,6 +62,7 @@ export function team(
     artId: options.artId ?? null,
     wishes: options.wishes ?? wishes,
     days: WEEKDAYS.filter((d) => days.includes(d)),
+    dayPeople: options.dayPeople ?? {},
     attendance: options.attendance ?? null,
     homeFloorId: options.homeFloorId ?? null,
     seating,
@@ -158,6 +159,12 @@ export function violations(p: Project): string[] {
     }
     for (const d of WEEKDAYS) {
       if (!['want', 'can', 'none', 'cannot'].includes(t.wishes[d])) out.push(`team ${t.id}: wish for ${d} is invalid`)
+    }
+    for (const [day, people] of Object.entries(t.dayPeople) as [Weekday, number | undefined][]) {
+      if (!t.days.includes(day)) out.push(`team ${t.id}: people planned on ${day}, which is not a team day`)
+      if (people === undefined || !isCount(people) || people < 1) {
+        out.push(`team ${t.id}: people on ${day} is not a whole number >= 1`)
+      }
     }
     if (t.attendance !== null && !(t.attendance > 0 && t.attendance <= 1)) {
       out.push(`team ${t.id}: attendance ${t.attendance} outside (0, 1]`)

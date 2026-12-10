@@ -30,6 +30,8 @@ import {
   projectCapacity,
   sameSeating,
   seatingOn,
+  defaultSeats,
+  mostSeatsNeeded,
   seatsNeeded,
   sortDays,
   sumSeats,
@@ -109,39 +111,52 @@ function seededRandom(seed: number): () => number {
 // ---------------------------------------------------------------------------
 
 describe('seatsNeeded', () => {
+  const settings: Settings = { attendance: 0.5, reserve: 0 }
+
+  it('is the people planned on the day, or else the default, and 0 on a day off', () => {
+    const t = team('t', 10, ['mon', 'wed'], {}, { dayPeople: { wed: 7 } })
+    expect(seatsNeeded(t, settings, 'mon')).toBe(5)
+    expect(seatsNeeded(t, settings, 'wed')).toBe(7)
+    expect(seatsNeeded(t, settings, 'fri')).toBe(0)
+    expect(mostSeatsNeeded(t, settings)).toBe(7)
+    expect(mostSeatsNeeded(team('none', 10), settings)).toBe(0)
+  })
+})
+
+describe('defaultSeats', () => {
   const at = (attendance: number): Settings => ({ attendance, reserve: 0 })
   const sized = (size: number, attendance: number | null = null) => team('t', size, [], {}, { attendance })
 
   it('is 0 for a team without people, whatever the attendance', () => {
-    expect(seatsNeeded(sized(0), at(1))).toBe(0)
-    expect(seatsNeeded(sized(0), at(0.1))).toBe(0)
-    expect(seatsNeeded(sized(0, 0.5), at(1))).toBe(0)
+    expect(defaultSeats(sized(0), at(1))).toBe(0)
+    expect(defaultSeats(sized(0), at(0.1))).toBe(0)
+    expect(defaultSeats(sized(0, 0.5), at(1))).toBe(0)
   })
 
   it('is 0 for a size that makes no sense', () => {
-    expect(seatsNeeded(sized(-3), at(1))).toBe(0)
-    expect(seatsNeeded(sized(Number.NaN), at(1))).toBe(0)
+    expect(defaultSeats(sized(-3), at(1))).toBe(0)
+    expect(defaultSeats(sized(Number.NaN), at(1))).toBe(0)
   })
 
   it('gives everyone a seat at full attendance', () => {
-    for (const size of [1, 2, 7, 12, 66, 250]) expect(seatsNeeded(sized(size), at(1))).toBe(size)
+    for (const size of [1, 2, 7, 12, 66, 250]) expect(defaultSeats(sized(size), at(1))).toBe(size)
   })
 
   it('gives a team with people at least one seat', () => {
-    expect(seatsNeeded(sized(1), at(0.1))).toBe(1)
-    expect(seatsNeeded(sized(2), at(0.1))).toBe(1)
-    expect(seatsNeeded(sized(4), at(0.1))).toBe(1)
-    expect(seatsNeeded(sized(1), at(0.5))).toBe(1)
+    expect(defaultSeats(sized(1), at(0.1))).toBe(1)
+    expect(defaultSeats(sized(2), at(0.1))).toBe(1)
+    expect(defaultSeats(sized(4), at(0.1))).toBe(1)
+    expect(defaultSeats(sized(1), at(0.5))).toBe(1)
     // Also with an attendance of next to nothing, or (wrongly) of nothing at all.
-    expect(seatsNeeded(sized(5, 0.000000001), at(1))).toBe(1)
-    expect(seatsNeeded(sized(5, 0), at(1))).toBe(1)
+    expect(defaultSeats(sized(5, 0.000000001), at(1))).toBe(1)
+    expect(defaultSeats(sized(5, 0), at(1))).toBe(1)
   })
 
   it('rounds up to whole seats', () => {
-    expect(seatsNeeded(sized(9), at(0.8))).toBe(8) // 7.2
-    expect(seatsNeeded(sized(3), at(0.34))).toBe(2) // 1.02
-    expect(seatsNeeded(sized(11), at(0.5))).toBe(6) // 5.5
-    expect(seatsNeeded(sized(7), at(0.9))).toBe(7) // 6.3
+    expect(defaultSeats(sized(9), at(0.8))).toBe(8) // 7.2
+    expect(defaultSeats(sized(3), at(0.34))).toBe(2) // 1.02
+    expect(defaultSeats(sized(11), at(0.5))).toBe(6) // 5.5
+    expect(defaultSeats(sized(7), at(0.9))).toBe(7) // 6.3
   })
 
   it.each([
@@ -158,8 +173,8 @@ describe('seatsNeeded', () => {
     [20, 0.15, 3],
     [50, 0.58, 29], // 28.999999999999996
   ])('does not trip over floating point: %d people at %f need %d seats', (size, attendance, expected) => {
-    expect(seatsNeeded(sized(size), at(attendance))).toBe(expected)
-    expect(seatsNeeded(sized(size, attendance), at(1))).toBe(expected)
+    expect(defaultSeats(sized(size), at(attendance))).toBe(expected)
+    expect(defaultSeats(sized(size, attendance), at(1))).toBe(expected)
   })
 
   it('agrees with whole-number arithmetic for every size up to 300 at every whole percentage', () => {
@@ -168,7 +183,7 @@ describe('seatsNeeded', () => {
       for (let percent = 1; percent <= 100; percent += 1) {
         const hundredths = size * percent
         const expected = Math.max(1, Math.floor(hundredths / 100) + (hundredths % 100 === 0 ? 0 : 1))
-        const actual = seatsNeeded(sized(size), at(percent / 100))
+        const actual = defaultSeats(sized(size), at(percent / 100))
         if (actual !== expected) wrong.push(`${size} people at ${percent}%: ${actual} instead of ${expected}`)
       }
     }
@@ -176,9 +191,9 @@ describe('seatsNeeded', () => {
   })
 
   it("lets the team's own attendance beat the setting, in both directions", () => {
-    expect(seatsNeeded(sized(10, 0.5), at(1))).toBe(5)
-    expect(seatsNeeded(sized(10, 1), at(0.5))).toBe(10)
-    expect(seatsNeeded(sized(10, null), at(0.5))).toBe(5)
+    expect(defaultSeats(sized(10, 0.5), at(1))).toBe(5)
+    expect(defaultSeats(sized(10, 1), at(0.5))).toBe(10)
+    expect(defaultSeats(sized(10, null), at(0.5))).toBe(5)
   })
 })
 

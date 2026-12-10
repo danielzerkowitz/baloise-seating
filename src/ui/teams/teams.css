@@ -84,26 +84,26 @@
 
 /* Column widths are fixed, so that typing a long name or seating a team never makes the
    weekdays jump. Only Team has no width of its own: it gets what is left, at least about
-   7rem. The other columns add up to 65.25rem; in a narrower window the table scrolls
+   7rem. The other columns add up to 53.25rem; in a narrower window the table scrolls
    sideways rather than squeeze the team names. */
 .teams-table {
-  min-width: 72rem;
+  min-width: 60rem;
   table-layout: fixed;
 }
 
 /* With the column for the preferred floor. */
 .teams-table--floors {
-  min-width: 80rem;
+  min-width: 68rem;
 }
 
 /* Under headings for domains and ARTs the two columns for them are left out. After the
    rules above, which it narrows. */
 .teams-table--grouped {
-  min-width: 59rem;
+  min-width: 47rem;
 }
 
 .teams-table--grouped.teams-table--floors {
-  min-width: 67rem;
+  min-width: 55rem;
 }
 
 .teams-col--color {
@@ -119,16 +119,8 @@
   width: 6.5rem;
 }
 
-.teams-col--where {
-  width: 8rem;
-}
-
 .teams-col--people {
   width: 4.75rem;
-}
-
-.teams-col--seats {
-  width: 4rem;
 }
 
 .teams-col--day {
@@ -351,11 +343,6 @@
   padding: var(--s-1);
 }
 
-/* Text, not a field: lined up with the column's heading. */
-.teams-table .teams-td--where {
-  padding: var(--s-1) var(--s-3);
-}
-
 /* ---------- Fields that read as text until you point at them or type in them ---------- */
 
 .input.teams-quiet,
@@ -388,7 +375,7 @@
   min-width: 0;
 }
 
-/* ---------- Colour and seats: buttons that open a popover ---------- */
+/* ---------- Colour: a button that opens a popover ---------- */
 
 .teams-swatch {
   display: grid;
@@ -410,45 +397,13 @@
   border-radius: 50%;
 }
 
-/* The number, and under it the team's own attendance when it has one. Set tight, so that
-   two lines are no higher than the fields next to them. */
-.teams-seats {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  justify-content: center;
-  width: 100%;
-  min-height: 2rem;
-  padding: 0 var(--s-2) 0 0;
-  border: 1px solid transparent;
-  border-radius: var(--r-control);
-  background: transparent;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.teams-seats:hover {
-  border-color: var(--line-strong);
-  background: var(--surface);
-}
-
-.teams-seats__n {
-  font-size: var(--sign-sm);
-}
-
-.teams-seats__reset {
-  align-self: flex-start;
-}
-
 /* ---------- A day: one team on one weekday ---------- */
 
-/* The look of a day, shared by the cells of the table and the samples of the legend.
-   Not planned and not wanted: an empty slot. */
+/* An empty slot when the team is not in; filled with the team's colour when it is. */
 .teams-slot {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--s-1);
   min-width: 2.5rem;
   min-height: 2rem;
   padding: 0 var(--s-1);
@@ -458,114 +413,31 @@
   color: var(--ink-3);
 }
 
-/* Wanted, not planned: outlined and hatched in the team's colour. */
-.teams-slot--wanted {
-  border: 1.5px solid var(--team, var(--ink-2));
-  background-image: repeating-linear-gradient(
-    -45deg,
-    color-mix(in srgb, var(--team, var(--ink-2)) 38%, transparent) 0 3px,
-    transparent 3px 7px
-  );
-}
-
-/* Planned: filled with the team's colour. */
 .teams-slot--planned {
   border-color: var(--team, var(--ink-2));
   background: var(--team, var(--ink-2));
   color: var(--team-ink, var(--on-ink));
 }
 
-/* The cell: the day's button and, on top of its right edge, the button for its menu. */
 .teams-day {
-  position: relative;
   display: flex;
-  --teams-day-ink: var(--ink-2);
 }
 
-.teams-day--planned {
-  --teams-day-ink: var(--team-ink, var(--on-ink));
-}
-
-.teams-day__btn {
+/* The number of people, large and centred in the slot. */
+.teams-day__input {
   flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  font-size: var(--sign-sm);
+  text-align: center;
 }
 
-.teams-day__btn:hover {
+.teams-day__input:hover {
   border-color: var(--ink);
 }
 
-.teams-day__icon {
-  flex: none;
-  width: 0.875rem;
-  height: 0.875rem;
-}
-
-.teams-day__count {
-  font-size: var(--text-lg);
-}
-
-/* "Could also come". */
-.teams-day__ring {
-  flex: none;
-  width: 0.625rem;
-  height: 0.625rem;
-  border: 2px solid var(--team, var(--ink-2));
-  border-radius: 50%;
-}
-
-.teams-day__more {
-  position: absolute;
-  top: 1px;
-  right: 1px;
-  bottom: 1px;
-  display: grid;
-  place-items: center;
-  width: 1.125rem;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-control);
-  background: transparent;
-  color: var(--teams-day-ink);
-  opacity: 0;
-}
-
-.teams-day:hover .teams-day__more,
-.teams-day:focus-within .teams-day__more,
-.teams-day__more[aria-expanded='true'] {
-  opacity: 1;
-}
-
-.teams-day__more:hover {
-  background: color-mix(in srgb, currentColor 18%, transparent);
-}
-
-.teams-day__chevron {
-  width: 0.75rem;
-  height: 0.75rem;
-}
-
-/* Where nothing can hover (a tablet), the way into the menu is always shown. */
-@media (hover: none) {
-  .teams-day__more {
-    opacity: 1;
-  }
-}
-
-/* ---------- Where a team sits ---------- */
-
-.teams-where {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-1) var(--s-2);
-  min-width: 0;
-}
-
-.teams-where__link {
-  min-width: 0;
-  font-size: var(--text-sm);
-  text-align: left;
-  overflow-wrap: anywhere;
+.teams-day__input:focus-visible {
+  border-color: var(--ink);
 }
 
 /* ---------- The row for adding a team ---------- */
@@ -589,36 +461,8 @@
 
 /* ---------- Legend ---------- */
 
-/* The samples are nobody's team: they are drawn in ink. */
 .teams-legend {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
   margin-top: var(--s-3);
-  --team: var(--ink-2);
-  --team-ink: var(--on-ink);
-}
-
-.teams-legend__list {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2) var(--s-5);
-  color: var(--ink-2);
-  font-size: var(--text-sm);
-}
-
-.teams-legend__item {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-}
-
-/* After .teams-slot, whose size it takes over: a sample is smaller than a cell. */
-.teams-legend__sample {
-  flex: none;
-  width: 2.5rem;
-  min-height: 1.5rem;
 }
 
 /* ---------- Popovers ---------- */

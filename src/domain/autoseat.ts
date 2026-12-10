@@ -5,6 +5,7 @@ import {
   planAspect,
   sameSeating,
   seatingOn,
+  mostSeatsNeeded,
   seatsNeeded,
   sumSeats,
   teamDayStatus,
@@ -79,7 +80,7 @@ export function autoSeat(project: Project, options: AutoSeatOptions = {}): AutoS
 
   // Large teams are the hardest to place, so they go first; among equally large teams the
   // one with more days. The sort is stable: teams that tie stay in list order.
-  const need = (team: Team) => seatsNeeded(team, project.settings)
+  const need = (team: Team) => mostSeatsNeeded(team, project.settings)
   toSeat.sort((a, b) => need(b) - need(a) || b.days.length - a.days.length)
 
   // `working` is where the plan grows: every team sees the seats of the teams before it.
@@ -153,7 +154,7 @@ function chosenTeams(project: Project, teamIds: readonly Id[] | undefined): Team
 /** Why a chosen team is left alone, as a sentence, or null when it has to be seated. */
 function nothingToDo(project: Project, team: Team, restart: boolean): string | null {
   if (team.days.length === 0) return 'Has no team day'
-  if (seatsNeeded(team, project.settings) === 0) return 'Needs no seats'
+  if (mostSeatsNeeded(team, project.settings) === 0) return 'Needs no seats'
   if (!restart && !isOpen(project, team)) return 'Already has all its seats'
   return null
 }
@@ -454,13 +455,15 @@ interface TeamPlan {
 /** Works out where the missing seats of one team go. The seats the team holds are kept and
  *  built on; a team that starts from scratch comes in without seats. */
 function planTeam(project: Project, team: Team, useOverflow: boolean): TeamPlan {
-  const need = seatsNeeded(team, project.settings)
+  // A search over several days looks for what all of them miss: the day that needs the
+  // fewest seats sets the size, and the days that need more get the rest on their own.
+  const need = (days: readonly Weekday[]) => Math.min(...days.map((day) => seatsNeeded(team, project.settings, day)))
   const searchFor = (days: readonly Weekday[], seating: Seating): Search => ({
     project,
     team,
     days,
     seating,
-    missing: need - sumSeats(seating),
+    missing: need(days) - sumSeats(seating),
   })
 
   let normal = seatableOnly(project, team.seating)

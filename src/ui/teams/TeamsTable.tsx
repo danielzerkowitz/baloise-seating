@@ -10,7 +10,9 @@ import { QuickAddRow } from './QuickAddRow'
 import { TeamRow } from './TeamRow'
 
 /** Arrow keys walk the grid of day cells: left and right along a team's week, up and down
- *  along a weekday. The day buttons of the row for adding a team are part of the grid. */
+ *  along a weekday. In a day's field left and right first move through what is typed and
+ *  only leave the field at its edge. The day buttons of the row for adding a team are part
+ *  of the grid. */
 function moveBetweenDayCells(event: ReactKeyboardEvent<HTMLTableSectionElement>): void {
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
   const from = event.target
@@ -21,6 +23,14 @@ function moveBetweenDayCells(event: ReactKeyboardEvent<HTMLTableSectionElement>)
   if (!row || at < 0) return
 
   let to: HTMLElement | null = null
+  if (from instanceof HTMLInputElement && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+    const { selectionStart, selectionEnd, value } = from
+    const atEdge =
+      selectionStart === selectionEnd && (event.key === 'ArrowLeft' ? selectionStart === 0 : selectionEnd === value.length)
+    // With the whole number selected (as on arriving in the field) the key also moves on.
+    const allSelected = selectionStart === 0 && selectionEnd === value.length
+    if (!atEdge && !allSelected) return
+  }
   if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
     const day = WEEKDAYS[event.key === 'ArrowLeft' ? at - 1 : at + 1]
     to = day ? row.querySelector<HTMLElement>(`[data-day-cell="${day}"]`) : null
@@ -82,7 +92,6 @@ function GroupRow(props: {
       <td className="teams-group__cell num">
         {totals.teams > 0 ? <span className="sign teams-group__n">{totals.people}</span> : null}
       </td>
-      <td className="teams-group__cell" />
       {WEEKDAYS.map((day) => (
         <td key={day} className="teams-group__cell teams-group__cell--day">
           {totals.perDay[day] > 0 ? <span className="sign teams-group__n">{totals.perDay[day]}</span> : null}
@@ -116,7 +125,7 @@ export function TeamsTable(props: {
 
   // A preferred floor is only a question when there is more than one floor.
   const withFloor = project.floors.length > 1
-  const trailingColumns = withFloor ? 3 : 2
+  const trailingColumns = withFloor ? 2 : 1
 
   // Without a domain or an ART there is nothing to group by.
   const hasOrg = project.domains.length > 0 || project.arts.length > 0
@@ -130,8 +139,8 @@ export function TeamsTable(props: {
   const toggle = (key: string) =>
     setUi({ collapsedGroups: collapsed.has(key) ? collapsedGroups.filter((k) => k !== key) : [...collapsedGroups, key] })
 
-  // Colour, team, code, people, seats, and domain and ART when the list is flat.
-  const leadingColumns = grouped ? 5 : 7
+  // Colour, team, code, people, and domain and ART when the list is flat.
+  const leadingColumns = grouped ? 4 : 6
 
   const teamRow = (team: Team) => (
     <TeamRow
@@ -250,12 +259,10 @@ export function TeamsTable(props: {
               </>
             )}
             <col className="teams-col--people" />
-            <col className="teams-col--seats" />
             {WEEKDAYS.map((day) => (
               <col key={day} className="teams-col--day" />
             ))}
             {withFloor ? <col className="teams-col--floor" /> : null}
-            <col className="teams-col--where" />
             <col className="teams-col--menu" />
           </colgroup>
           <thead>
@@ -282,9 +289,6 @@ export function TeamsTable(props: {
               <th scope="col" className="teams-th num">
                 People
               </th>
-              <th scope="col" className="teams-th num">
-                Seats
-              </th>
               {WEEKDAYS.map((day) => (
                 <th key={day} scope="col" className="teams-th teams-th--day">
                   <span aria-hidden="true">{WEEKDAY_SHORT[day]}</span>
@@ -296,9 +300,6 @@ export function TeamsTable(props: {
                   Floor
                 </th>
               ) : null}
-              <th scope="col" className="teams-th">
-                Where
-              </th>
               <th scope="col" className="teams-th">
                 <span className="visually-hidden">More</span>
               </th>

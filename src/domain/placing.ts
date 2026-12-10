@@ -41,7 +41,7 @@ export function placeIntent(project: Project, team: Team, area: Area, day: Weekd
   // Taking seats away is always possible, also from a room where they should never have been.
   if (held > 0) return { type: 'remove', seats: held }
   if (!isSeatable(area.kind)) return { type: 'blocked', reason: 'no-seating' }
-  const remaining = seatsNeeded(team, project.settings) - validSeats(project, seating)
+  const remaining = seatsNeeded(team, project.settings, day) - validSeats(project, seating)
   if (remaining <= 0) return { type: 'blocked', reason: 'complete' }
   const free = freeOnDays(project, area.id, [day], team.id)
   if (free <= 0) return { type: 'blocked', reason: 'full' }

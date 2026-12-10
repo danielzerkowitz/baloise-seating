@@ -1,4 +1,4 @@
-import { isTeamDay, seatsNeeded } from '../../domain/model'
+import { seatsNeeded } from '../../domain/model'
 import { WEEKDAYS, type Art, type Domain, type Project, type Team, type Weekday } from '../../domain/types'
 
 /* The team list as the organisation has it: domains, in them ARTs, in them teams. Used by
@@ -72,8 +72,7 @@ export function groupTotals(project: Project, teams: readonly Team[]): GroupTota
   let people = 0
   for (const team of teams) {
     people += team.size
-    const seats = seatsNeeded(team, project.settings)
-    for (const day of WEEKDAYS) if (isTeamDay(team, day)) perDay[day] += seats
+    for (const day of WEEKDAYS) perDay[day] += seatsNeeded(team, project.settings, day)
   }
   return { teams: teams.length, people, perDay }
 }

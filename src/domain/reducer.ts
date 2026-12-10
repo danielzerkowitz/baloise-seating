@@ -16,6 +16,7 @@ import type {
   Team,
   Weekday,
 } from './types'
+import { WEEKDAYS } from './types'
 
 /* Every change to a project is one of these actions. `reduce` is pure and keeps the
    invariants listed in types.ts. An action that changes nothing returns the SAME project
@@ -46,8 +47,11 @@ export type Action =
   | { type: 'team/setWish'; id: Id; day: Weekday; wish: DayWish }
   /** The planner's decision, independent of the wish. */
   | { type: 'team/setPlanned'; id: Id; day: Weekday; planned: boolean }
-  /** Plan `to` instead of `from`. The team keeps the seats it had on `from`; the wishes stay
-   *  as they are. */
+  /** The people to plan on a day. A number above 0 plans the day for that many and records
+   *  it as wanted; 0 takes the day off the plan, and a wish for it with it. */
+  | { type: 'team/setDayPeople'; id: Id; day: Weekday; people: number }
+  /** Plan `to` instead of `from`. The team keeps the seats and the people it had on `from`;
+   *  the wishes stay as they are. */
   | { type: 'team/moveDay'; id: Id; from: Weekday; to: Weekday }
   /** Give the team `seats` seats in an area (0 removes it from the area). With a weekday
    *  as scope, which is what every edit by hand uses, only that day changes; scope `all`
@@ -161,6 +165,16 @@ function unseatedOn(daySeating: Partial<Record<Weekday, Seating>>, day: Weekday)
  *    nowhere on the next day that is added. The seating most team days share then becomes
  *    the normal one (on a tie the one with more seats, then the earlier day's). */
 export function settleSeating(team: Team): Team {
+  const settled = settleSeats(team)
+  // People planned on a day that is no longer a team day go with it.
+  let dayPeople = settled.dayPeople
+  for (const key of Object.keys(dayPeople) as Weekday[]) {
+    if (!settled.days.includes(key)) dayPeople = withoutDay(dayPeople, key)
+  }
+  return dayPeople === settled.dayPeople ? settled : { ...settled, dayPeople }
+}
+
+function settleSeats(team: Team): Team {
   let seating = team.seating
   let daySeating = team.daySeating
   for (const key of Object.keys(team.daySeating) as Weekday[]) {
@@ -281,8 +295,14 @@ function fitTeam(project: Project, team: Team, colorsInUse: readonly string[]): 
     const seating = team.daySeating[day]
     if (seating !== undefined) daySeating[day] = cleanSeating(seating, exists)
   }
+  const dayPeople: Partial<Record<Weekday, number>> = {}
+  for (const day of days) {
+    const people = Math.min(LIMITS.teamSize, toCount(team.dayPeople[day]))
+    if (people > 0) dayPeople[day] = people
+  }
   const fitted = settleSeating({
     ...team,
+    dayPeople,
     code: team.code.slice(0, 4),
     size: toCount(team.size),
     color: normalizeHex(team.color) ?? nextTeamColor(colorsInUse),
@@ -298,6 +318,7 @@ function fitTeam(project: Project, team: Team, colorsInUse: readonly string[]): 
     fitted.size === team.size &&
     fitted.color === team.color &&
     sameDays(fitted.days, team.days) &&
+    sameDayPeople(fitted.dayPeople, team.dayPeople) &&
     fitted.attendance === team.attendance &&
     fitted.homeFloorId === team.homeFloorId &&
     fitted.domainId === team.domainId &&
@@ -305,6 +326,10 @@ function fitTeam(project: Project, team: Team, colorsInUse: readonly string[]): 
     fitted.seating === team.seating &&
     sameDaySeating(fitted.daySeating, team.daySeating)
   return fits ? team : fitted
+}
+
+function sameDayPeople(a: Partial<Record<Weekday, number>>, b: Partial<Record<Weekday, number>>): boolean {
+  return Object.keys(a).length === Object.keys(b).length && WEEKDAYS.every((day) => a[day] === b[day])
 }
 
 /** The same for a floor that is handed over as a whole: a sign of at most four characters,
@@ -470,16 +495,46 @@ export function reduce(project: Project, action: Action): Project {
         })
       })
 
+    case 'team/setDayPeople':
+      return updateTeam(project, action.id, (team) => {
+        const { day } = action
+        const people = Math.min(LIMITS.teamSize, toCount(action.people))
+        const planned = team.days.includes(day)
+        if (people === 0) {
+          if (!planned) return team
+          const wishes = team.wishes[day] === 'want' ? { ...team.wishes, [day]: 'none' as const } : team.wishes
+          return settleSeating({
+            ...team,
+            wishes,
+            days: team.days.filter((d) => d !== day),
+            daySeating: withoutDay(team.daySeating, day),
+          })
+        }
+        if (planned && team.dayPeople[day] === people && team.wishes[day] === 'want') return team
+        return settleSeating({
+          ...team,
+          wishes: { ...team.wishes, [day]: 'want' },
+          days: planned ? team.days : sortDays([...team.days, day]),
+          daySeating: planned ? team.daySeating : unseatedOn(team.daySeating, day),
+          dayPeople: { ...team.dayPeople, [day]: people },
+        })
+      })
+
     case 'team/moveDay':
       return updateTeam(project, action.id, (team) => {
         if (action.from === action.to || !team.days.includes(action.from)) return team
         const days = sortDays([...team.days.filter((d) => d !== action.from), action.to])
+        // The people planned on the day it leaves come along, unless the new day was a team
+        // day already: then it keeps its own number.
+        let dayPeople = withoutDay(team.dayPeople, action.from)
+        const people = team.dayPeople[action.from]
+        if (people !== undefined && !team.days.includes(action.to)) dayPeople = { ...dayPeople, [action.to]: people }
         // The team keeps the seats it had on the day it leaves: a seating of its own for
         // that day moves along. (A day that was a team day already keeps its own seating.)
         const own = team.daySeating[action.from]
         let daySeating = withoutDay(team.daySeating, action.from)
         if (own !== undefined && !team.days.includes(action.to)) daySeating = { ...daySeating, [action.to]: own }
-        return settleSeating({ ...team, days, daySeating })
+        return settleSeating({ ...team, days, daySeating, dayPeople })
       })
 
     case 'seat/set': {

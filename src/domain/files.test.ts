@@ -580,6 +580,20 @@ describe('normalizeProject repairs teams', () => {
     expect(result.teams.map((t) => t.size)).toEqual(cases.map(([, expected]) => expected))
   })
 
+  it('keeps the people planned per team day as whole numbers of 1 or more, on team days only', () => {
+    const result = repaired(
+      rawProject(
+        [],
+        [
+          { size: 9, days: ['mon', 'tue', 'wed', 'thu'], dayPeople: { mon: 4, tue: 2.6, wed: 0, thu: 'x', fri: 3 } },
+          { size: 9, days: ['mon'], dayPeople: ['mon'] },
+          { size: 9, days: ['mon'] },
+        ],
+      ),
+    )
+    expect(result.teams.map((t) => t.dayPeople)).toEqual([{ mon: 4, tue: 3 }, {}, {}])
+  })
+
   it('writes colours as #rrggbb and gives a team without one the colour used least so far', () => {
     const result = repaired(
       rawProject([], [{ color: '#0F8B8D' }, { color: 'abc' }, { color: 'red' }, { color: 0xff0000 }, {}, { color: ' #E2711D ' }]),
@@ -899,6 +913,7 @@ describe('normalizeProject on hostile input', () => {
     attendance: null,
     homeFloorId: null,
     seating: {},
+    dayPeople: {},
     daySeating: {},
     notes: '',
   }

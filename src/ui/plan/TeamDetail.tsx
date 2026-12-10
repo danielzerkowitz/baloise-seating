@@ -4,7 +4,7 @@ import { dayOccupancy, isSeatable, isTeamDay, seatingOn, seatsNeeded } from '../
 import { WEEKDAY_NAME, type Area, type Floor, type Project, type Team, type Weekday } from '../../domain/types'
 import { dispatch, undoAction } from '../../state/store'
 import { showOnPlan } from '../../state/ui'
-import { percent, plural } from '../format'
+import { plural } from '../format'
 import { IconWand } from '../icons'
 import { SeverityIcon, Stepper, toast } from '../primitives'
 import { focusTeamRow, seatTeamAutomatically } from './actions'
@@ -18,7 +18,6 @@ export function TeamDetail(props: { project: Project; team: Team; day: Weekday }
   // A team that is not in on the shown day sits nowhere that day: there is nothing to edit.
   const seating = inToday ? seatingOn(team, day) : {}
   const occupancy = dayOccupancy(project, day)
-  const attendance = team.attendance ?? project.settings.attendance
 
   const held: { floor: Floor; area: Area; seats: number }[] = []
   for (const floor of project.floors) {
@@ -55,8 +54,8 @@ export function TeamDetail(props: { project: Project; team: Team; day: Weekday }
   return (
     <div className="plan-detail" style={teamStyle(team.color) as CSSProperties}>
       <p className="small">
-        {plural(team.size, 'person', 'people')}, {plural(seatsNeeded(team, project.settings), 'seat')}
-        {attendance < 1 ? ` at ${percent(attendance)}` : ''}
+        {plural(team.size, 'person', 'people')}
+        {inToday ? `, ${seatsNeeded(team, project.settings, day)} planned on ${weekday}` : ''}
       </p>
 
       {held.length > 0 ? (

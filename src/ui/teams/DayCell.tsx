@@ -1,127 +1,68 @@
-import { useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { teamStyle } from '../../domain/color'
-import { teamDayStatus, type TeamDayStatus } from '../../domain/model'
-import {
-  DAY_WISH_NAME,
-  WEEKDAYS,
-  WEEKDAY_NAME,
-  type DayWish,
-  type Project,
-  type Team,
-  type Weekday,
-} from '../../domain/types'
+import { seatsNeeded } from '../../domain/model'
+import { WEEKDAYS, WEEKDAY_NAME, type Project, type Team, type Weekday } from '../../domain/types'
 import { dispatch } from '../../state/store'
-import { IconCheck, IconChevronDown, IconClose, IconDesk, IconWarning } from '../icons'
+import { MAX_TEAM_SIZE } from './limits'
 import { PopoverMenu, type PopoverMenuItem } from './Popover'
 import { moveTeamDay, seatOnPlan, teamLabel } from './teamActions'
 
-/* One team on one weekday. The cell shows two things at once: what the team said about the
-   day, and whether the day is planned. A click switches the day on or off; the menu and the
-   letter keys are for everything finer. */
+/* One team on one weekday: the number of people to plan on that day. A number plans the
+   day; an empty cell (or 0) leaves it off the plan. */
 
-const WISHES: readonly DayWish[] = ['want', 'can', 'none', 'cannot']
-
-/** The key that records each answer, on a focused cell and in its menu. */
-const WISH_KEY: Record<DayWish, string> = { want: 'W', can: 'C', none: 'N', cannot: 'X' }
-
-const WISH_WORDS: Record<DayWish, string> = {
-  want: 'wanted',
-  can: 'could also come',
-  none: 'not asked',
-  cannot: 'cannot come',
-}
-
-function seatWords(status: TeamDayStatus): string {
-  if (status.needed === 0) return 'no seats needed'
-  if (status.seated === 0) return 'not seated yet'
-  return `${status.seated} of ${status.needed} seats`
-}
-
-/** The whole state in words: "Claims Intake, Tuesday: planned team day, wanted, 7 of 9 seats". */
-function describeDay(team: Team, day: Weekday, status: TeamDayStatus): string {
-  const subject = `${teamLabel(team)}, ${WEEKDAY_NAME[day]}`
-  const said = WISH_WORDS[team.wishes[day]]
-  return status.planned
-    ? `${subject}: planned team day, ${said}, ${seatWords(status)}`
-    : `${subject}: not planned, ${said}`
-}
-
-/** How far the seating of a planned day is: done, partly, or not started. */
-function SeatMark({ status }: { status: TeamDayStatus }) {
-  if (status.state === 'unseated') return <IconDesk className="teams-day__icon" />
-  if (status.state === 'short') {
-    return (
-      <span className="sign teams-day__count">
-        {status.seated}/{status.needed}
-      </span>
-    )
-  }
-  return <IconCheck className="teams-day__icon" />
+/** The digits typed, as a number; null while there is nothing to read. */
+function parse(text: string): number | null {
+  return /^\d+$/.test(text) ? Number(text) : null
 }
 
 export function DayCell(props: { project: Project; team: Team; day: Weekday }) {
   const { project, team, day } = props
   const [menuOpen, setMenuOpen] = useState(false)
   const cellRef = useRef<HTMLDivElement>(null)
-  const buttonRef = useRef<HTMLButtonElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
 
-  const wish = team.wishes[day]
-  const status = teamDayStatus(project, team, day)
-  const planned = status.planned
-  // Filled when planned, hatched when wanted but not planned, otherwise an empty slot.
-  const look = planned ? ' teams-slot--planned' : wish === 'want' ? ' teams-slot--wanted' : ''
-  const label = describeDay(team, day, status)
+  const planned = team.days.includes(day)
+  const people = planned ? seatsNeeded(team, project.settings, day) : 0
+  const stored = planned ? String(people) : ''
+  // While someone types the text is a draft: an emptied cell on the way to another number
+  // must not take the day off the plan (and its seats with it) before the typing is done.
+  const [draft, setDraft] = useState<string | null>(null)
 
-  const setWish = (said: DayWish) => dispatch({ type: 'team/setWish', id: team.id, day, wish: said })
-  const setPlanned = (on: boolean) => dispatch({ type: 'team/setPlanned', id: team.id, day, planned: on })
+  // An undo, or a change made elsewhere, shows through unless it is what is being typed.
+  useEffect(() => {
+    setDraft((current) => (current !== null && (parse(current) ?? 0) !== people ? null : current))
+  }, [people])
 
-  const toggle = () => {
-    setMenuOpen(false)
-    if (planned) {
-      // Switching a wanted day off takes the wish back with it. A day that was planned
-      // without being wanted only leaves the plan: what the team said stays.
-      if (wish === 'want') setWish('none')
-      else setPlanned(false)
-    } else if (wish === 'want') setPlanned(true)
-    else setWish('want')
+  const name = teamLabel(team)
+  const label = `People of ${name} to plan on ${WEEKDAY_NAME[day]}`
+
+  const setPeople = (n: number) =>
+    dispatch(
+      { type: 'team/setDayPeople', id: team.id, day, people: Math.min(MAX_TEAM_SIZE, n) },
+      { coalesce: `team-day-${team.id}-${day}` },
+    )
+
+  /** Ends the edit: an empty cell or 0 takes the day off the plan. */
+  const settle = () => {
+    if (draft === null) return
+    const n = parse(draft) ?? 0
+    if (n === 0 || n > MAX_TEAM_SIZE) setPeople(n)
+    setDraft(null)
   }
 
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+      if (!planned) return
       event.preventDefault()
       setMenuOpen(true)
-      return
-    }
-    if (event.ctrlKey || event.metaKey || event.altKey) return
-    const said = WISHES.find((w) => WISH_KEY[w].toLowerCase() === event.key.toLowerCase())
-    if (said) {
-      event.preventDefault()
-      setWish(said)
+    } else if (event.key === 'Enter') {
+      settle()
+    } else if (event.key === 'Escape' && draft !== null) {
+      setDraft(null)
     }
   }
 
-  const closeMenu = (refocus: boolean) => {
-    setMenuOpen(false)
-    if (refocus) buttonRef.current?.focus()
-  }
-
-  const items: PopoverMenuItem[] = [
-    ...WISHES.map(
-      (said): PopoverMenuItem => ({
-        key: `wish-${said}`,
-        label: DAY_WISH_NAME[said],
-        current: said === wish,
-        shortcut: WISH_KEY[said],
-        onSelect: () => setWish(said),
-      }),
-    ),
-    {
-      key: 'plan',
-      label: planned ? 'Take off the plan' : 'Plan this day',
-      separated: true,
-      onSelect: () => setPlanned(!planned),
-    },
-  ]
+  const items: PopoverMenuItem[] = []
   if (planned) {
     for (const to of WEEKDAYS) {
       if (team.days.includes(to)) continue
@@ -134,7 +75,7 @@ export function DayCell(props: { project: Project; team: Team; day: Weekday }) {
     items.push({
       key: 'show',
       label: 'Show on the plan',
-      separated: true,
+      separated: items.length > 0,
       onSelect: () => seatOnPlan(project, team, day),
     })
   }
@@ -143,6 +84,7 @@ export function DayCell(props: { project: Project; team: Team; day: Weekday }) {
     <td
       className="teams-td"
       onContextMenu={(event) => {
+        if (!planned) return
         event.preventDefault()
         setMenuOpen(true)
       }}
@@ -152,49 +94,36 @@ export function DayCell(props: { project: Project; team: Team; day: Weekday }) {
         className={planned ? 'teams-day teams-day--planned' : 'teams-day'}
         style={teamStyle(team.color) as CSSProperties}
       >
-        <button
-          ref={buttonRef}
-          type="button"
-          className={`teams-slot${look} teams-day__btn`}
-          aria-pressed={planned}
+        <input
+          ref={inputRef}
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          className={`teams-slot teams-day__input sign${planned ? ' teams-slot--planned' : ''}`}
           aria-label={label}
-          title={label}
+          title={planned ? `${label}. Right-click for more.` : label}
           data-day-cell={day}
-          onClick={toggle}
+          value={draft ?? stored}
+          onChange={(event) => {
+            const text = event.target.value.replace(/\D/g, '').slice(0, 4)
+            setDraft(text)
+            const n = parse(text)
+            if (n !== null && n > 0 && n <= MAX_TEAM_SIZE) setPeople(n)
+          }}
+          onFocus={(event) => event.currentTarget.select()}
+          onBlur={settle}
           onKeyDown={onKeyDown}
-        >
-          {planned ? (
-            <>
-              {wish === 'cannot' ? <IconWarning className="teams-day__icon" /> : null}
-              <SeatMark status={status} />
-            </>
-          ) : wish === 'can' ? (
-            <span className="teams-day__ring" />
-          ) : wish === 'cannot' ? (
-            <IconClose className="teams-day__icon" />
-          ) : null}
-        </button>
-        {/* Not a tab stop: from the keyboard the menu opens on the cell itself (Shift+F10 or
-            the menu key), and five more stops in every row would double the way through
-            the table. */}
-        <button
-          type="button"
-          tabIndex={-1}
-          className="teams-day__more"
-          aria-label={`More for ${teamLabel(team)} on ${WEEKDAY_NAME[day]}`}
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((open) => !open)}
-        >
-          <IconChevronDown className="teams-day__chevron" />
-        </button>
+        />
       </div>
-      {menuOpen ? (
+      {menuOpen && items.length > 0 ? (
         <PopoverMenu
           anchorRef={cellRef}
-          label={`${teamLabel(team)} on ${WEEKDAY_NAME[day]}`}
+          label={`${name} on ${WEEKDAY_NAME[day]}`}
           items={items}
-          onClose={closeMenu}
+          onClose={(refocus) => {
+            setMenuOpen(false)
+            if (refocus) inputRef.current?.focus()
+          }}
         />
       ) : null}
     </td>

@@ -5,6 +5,8 @@
  *  - ids are unique; area ids are unique across ALL floors
  *  - a seating never refers to an area that does not exist and never holds a count below 1
  *  - `team.days` has no duplicates and is in week order
+ *  - `team.dayPeople` only has entries for days that are in `team.days`, each a whole
+ *    number of 1 or more
  *  - `team.daySeating` only has entries for days that are in `team.days`, never one equal
  *    to `team.seating`, and never one for EVERY team day: at least one team day shows the
  *    normal seating, so it cannot go stale out of sight
@@ -123,8 +125,11 @@ export interface Team {
   wishes: Record<Weekday, DayWish>
   /** The planned team days. Follows the wishes until the planner decides otherwise. */
   days: Weekday[]
-  /** Share of the team expected in on a team day (above 0, up to 1). Null uses the
-   *  project setting. */
+  /** The people to plan on each team day, as the planner typed it in. A team day without
+   *  an entry plans the team's size times the expected attendance (see `seatsNeeded`). */
+  dayPeople: Partial<Record<Weekday, number>>
+  /** Share of the team expected in on a team day without a number of its own (above 0, up
+   *  to 1). Null uses the project setting. Plans from before `dayPeople` rely on it. */
   attendance: number | null
   /** The floor the team should preferably sit on, if any. */
   homeFloorId: Id | null

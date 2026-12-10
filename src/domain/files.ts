@@ -373,6 +373,7 @@ function readTeam(raw: Untrusted, earlier: readonly Team[], ids: KnownIds, org: 
     ...readTeamOrg(raw, ids, org),
     wishes: readWishes(field(raw, 'wishes')),
     days,
+    dayPeople: readDayPeople(field(raw, 'dayPeople'), days),
     attendance: attendance === null ? null : clamp(attendance, MIN_ATTENDANCE, 1),
     homeFloorId: typeof homeFloorId === 'string' && ids.floors.has(homeFloorId) ? homeFloorId : null,
     seating,
@@ -389,6 +390,18 @@ function readWishes(raw: unknown): Record<Weekday, DayWish> {
     wishes[day] = isKeyOf(DAY_WISH_NAME, wish) ? wish : 'none'
   }
   return wishes
+}
+
+/** The people planned per team day: whole numbers of 1 or more, only on team days. A day
+ *  without a usable number goes back to the team's default. */
+function readDayPeople(raw: unknown, days: readonly Weekday[]): Partial<Record<Weekday, number>> {
+  const dayPeople: Partial<Record<Weekday, number>> = {}
+  if (!isRecord(raw)) return dayPeople
+  for (const day of days) {
+    const people = wholeNumber(field(raw, day), MAX_TEAM_SIZE)
+    if (people > 0) dayPeople[day] = people
+  }
+  return dayPeople
 }
 
 /** Real weekdays only, each once, in week order. */
@@ -537,7 +550,7 @@ export function seatingCsv(project: Project, separator: ',' | ';' = ','): string
         domain?.name ?? '',
         art?.name ?? '',
         team.size,
-        seatsNeeded(team, project.settings),
+        seatsNeeded(team, project.settings, day),
       ]
       const seating = seatingOn(team, day)
       let seated = false

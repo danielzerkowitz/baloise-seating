@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { describeSeating, sameSeating, seatingOn } from '../../domain/model'
 import type { TeamPatch } from '../../domain/reducer'
 import { WEEKDAYS, type Id, type Project, type Team } from '../../domain/types'
 import { dispatch } from '../../state/store'
 import { setUi } from '../../state/ui'
-import { daysShort } from '../format'
 import { IconDots, IconFile } from '../icons'
 import { ColourCell } from './ColourCell'
 import { DayCell } from './DayCell'
@@ -12,10 +10,9 @@ import { MAX_NAME_LENGTH, MAX_TEAM_SIZE } from './limits'
 import { NumberInput } from './NumberInput'
 import { ArtSelect, DomainSelect } from './OrgSelects'
 import { PopoverMenu, type PopoverMenuItem } from './Popover'
-import { SeatsCell } from './SeatsCell'
 import { duplicateTeam, removeTeam, seatOnPlan, teamLabel } from './teamActions'
 
-/** One team: who it is, how many seats it needs, its week, and where it sits. */
+/** One team: who it is, how many people it has, and how many of them to plan on each day. */
 export function TeamRow(props: {
   project: Project
   team: Team
@@ -51,14 +48,8 @@ export function TeamRow(props: {
   const update = (patch: TeamPatch, field: string) =>
     dispatch({ type: 'team/update', id: team.id, patch }, { coalesce: `team-${field}-${team.id}` })
 
-  // A team has no fixed place for the week. "Where" describes its first team day; the days
-  // on which it sits somewhere else are named next to it.
-  const shownDay = team.days[0]
-  const otherDays = shownDay
-    ? team.days.filter((day) => !sameSeating(seatingOn(team, day), seatingOn(team, shownDay)))
-    : []
-  const where = shownDay ? describeSeating(project, team, shownDay) : ''
-  const openOnPlan = () => seatOnPlan(project, team, shownDay)
+  // The plan opens on the team's first team day.
+  const openOnPlan = () => seatOnPlan(project, team, team.days[0])
 
   const remove = () => {
     // This row is about to go. The focus moves on to the row below it: the next team, or
@@ -143,9 +134,6 @@ export function TeamRow(props: {
           onChange={(size) => update({ size }, 'size')}
         />
       </td>
-      <td className="teams-td">
-        <SeatsCell project={project} team={team} />
-      </td>
       {WEEKDAYS.map((day) => (
         <DayCell key={day} project={project} team={team} day={day} />
       ))}
@@ -168,18 +156,6 @@ export function TeamRow(props: {
           </select>
         </td>
       ) : null}
-      <td className="teams-td teams-td--where">
-        <div className="teams-where">
-          {shownDay ? (
-            <button type="button" className="link teams-where__link" onClick={openOnPlan}>
-              {where === '' ? <span className="muted">Not seated yet</span> : where}
-            </button>
-          ) : null}
-          {otherDays.length > 0 ? (
-            <span className="badge badge--quiet">differs on {daysShort(otherDays)}</span>
-          ) : null}
-        </div>
-      </td>
       <td className="teams-td">
         <button
           ref={menuButtonRef}

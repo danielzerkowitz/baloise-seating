@@ -129,7 +129,7 @@ export function DayLoadHeader(props: {
   return (
     <tr>
       <th scope="row" colSpan={props.leadingColumns} className="teams-load-label">
-        Seats needed
+        People per day
       </th>
       {WEEKDAYS.map((day) => (
         <DayLoadCell key={day} project={props.project} day={day} />
