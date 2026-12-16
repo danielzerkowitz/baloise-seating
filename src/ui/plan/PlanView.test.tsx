@@ -131,6 +131,42 @@ describe('PlanView with example teams', () => {
     expect(screen.getByText('2 teams, 0 desks assigned on Floor 4')).toBeTruthy()
   })
 
+  it('writes the whole name of a team on the plan where it fits, and more of them zoomed in', () => {
+    // jsdom lays nothing out: the sheet says how wide it is drawn, and says so again on a resize.
+    let width = 1000
+    const observers: (() => void)[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          observers.push(callback)
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(() => ({ width, height: 0, x: 0, y: 0, top: 0, left: 0, right: width, bottom: 0, toJSON: () => null }))
+    try {
+      const admin = teamNamed('Policy Admin')
+      const risk = teamNamed('Risk and Compliance')
+      dispatch({ type: 'seat/set', teamId: admin.id, areaId: 'f4-nw1', seats: 6, scope: 'mon' })
+      dispatch({ type: 'seat/set', teamId: risk.id, areaId: 'f4-ne2', seats: 1, scope: 'mon' })
+      renderPlan()
+      const chips = () => [...areaOnPlan('NW 1').querySelectorAll('.area__chip'), ...areaOnPlan('NE 2').querySelectorAll('.area__chip')]
+
+      expect(chips().map((chip) => chip.textContent)).toEqual(['Policy Admin 6', `${risk.code}1`])
+
+      width = 3000
+      act(() => observers.forEach((update) => update()))
+      expect(chips().map((chip) => chip.textContent)).toEqual(['Policy Admin 6', 'Risk and Compliance 1'])
+    } finally {
+      rect.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('counts the desks of the floor it shows, not of the whole building', () => {
     const empty = makeFloor({ name: 'Floor 5' })
     const area = makeArea(empty, { x: 0, y: 0, w: 0.2, h: 0.2 }, { name: 'North', kind: 'desks', capacity: 10 })

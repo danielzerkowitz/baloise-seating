@@ -232,10 +232,11 @@ button.area--no-seating:focus-visible,
   display: inline-flex;
 }
 
-/* Team chips sit in cells that mirror the colour bands underneath. */
+/* Team chips sit in cells that mirror the colour bands underneath, below the area's tag
+   (the 7px nameFit leaves for it). */
 .area__cells {
   position: absolute;
-  inset: 0;
+  inset: 7px 0 0;
   display: flex;
   gap: 2px;
 }
@@ -284,8 +285,8 @@ button.area--no-seating:focus-visible,
   }
 }
 
-/* On paper: the team's whole name, wrapped over up to three lines, where nameFit found
-   room for it. Font size, line height and padding are the ones nameFit reckons with. */
+/* The team's whole name, wrapped over up to three lines, where nameFit found room for it
+   (on screen and on paper). Font size, line height and padding are the ones nameFit reckons with. */
 .area__chip.area__chip--name {
   display: inline-block;
   min-height: 0;

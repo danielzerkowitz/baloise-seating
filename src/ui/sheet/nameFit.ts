@@ -1,12 +1,13 @@
-/* On paper a team's colour patch carries the team's whole name, so nobody has to match a
-   colour or a code to the legend. The sheet only knows each patch's size in fractions of
-   the plan; this file turns that into millimetres on the page and decides, per patch,
-   whether the name fits lying down, standing up, or not at all (then the code stays). */
+/* A team's colour patch carries the team's whole name, so nobody has to match a colour or
+   a code to the legend. The sheet only knows each patch's size in fractions of the plan;
+   given the plan's width (on paper, or as drawn on screen) this file turns that into CSS
+   pixels and decides, per patch, whether the name fits lying down, standing up, or not at
+   all (then the code stays). */
 
 /** CSS pixels in a millimetre (CSS fixes 96 pixels to the inch). */
 export const PX_PER_MM = 96 / 25.4
 
-/* The type of a name on paper; sheet.css (.area__chip--name) uses the same values. */
+/* The type of a name on the plan; sheet.css (.area__chip--name) uses the same values. */
 export const NAME_FONT_PX = 9
 export const NAME_LINE_PX = 10
 /** More lines than this and a name stops reading as a label. */
@@ -16,6 +17,8 @@ const NAME_FONT = `600 ${NAME_FONT_PX}px "Barlow Condensed"`
 /* Room the name does not get: the area's border (1.5px a side), the chip's padding (2px by
    4px) and its white ring (1.5px), and some slack for type that sets wider than measured. */
 const AREA_BORDER_PX = 3
+/** The top of an area where its tag hangs in: the cells start below it (sheet.css). */
+const TAG_PX = 7
 const CELL_GAP_PX = 2
 const CHIP_X_PX = 2 * (4 + 1.5)
 const CHIP_Y_PX = 2 * (2 + 1.5)
@@ -28,13 +31,13 @@ export interface Box {
 
 export type NameFit = 'flat' | 'turned' | null
 
-/** The size of each team's cell in an area, in CSS pixels on paper, in the order of
- *  `seats`. The cells split the inside of the area like the flex row (or column) in
- *  SeatingSheet: by seats, free seats last, 2px between them. */
+/** The size of each team's cell in an area, in CSS pixels, in the order of
+ *  `seats`. The cells split the inside of the area below its tag like the flex row (or
+ *  column) in SeatingSheet: by seats, free seats last, 2px between them. */
 export function cellBoxes(area: Box, seats: readonly number[], free: number, horizontal: boolean): Box[] {
   const parts = free > 0 ? [...seats, free] : [...seats]
   const total = parts.reduce((sum, n) => sum + n, 0)
-  const inner = { w: Math.max(0, area.w - AREA_BORDER_PX), h: Math.max(0, area.h - AREA_BORDER_PX) }
+  const inner = { w: Math.max(0, area.w - AREA_BORDER_PX), h: Math.max(0, area.h - AREA_BORDER_PX - TAG_PX) }
   const along = Math.max(0, (horizontal ? inner.w : inner.h) - CELL_GAP_PX * (parts.length - 1))
   const across = horizontal ? inner.h : inner.w
   return seats.map((n) => {
@@ -104,7 +107,7 @@ function estimate(text: string): number {
 
 let context: OffscreenCanvasRenderingContext2D | null | undefined
 
-/** The width of `text` in the type of a name on paper, in CSS pixels. */
+/** The width of `text` in the type of a name on the plan, in CSS pixels. */
 export function measureName(text: string): number {
   if (context === undefined) {
     context = typeof OffscreenCanvas === 'undefined' ? null : new OffscreenCanvas(1, 1).getContext('2d')

@@ -1,4 +1,4 @@
-import { Fragment, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react'
 import { teamStyle } from '../../domain/color'
 import type { Issue } from '../../domain/conflicts'
 import { dayOccupancy, findTeam, floorLoad, freeOnDays, isSeatable, planAspect, type AreaOccupancy } from '../../domain/model'
@@ -29,8 +29,9 @@ export interface SeatingSheetProps {
   spotlight?: Spotlight | null
   /** A static picture without buttons (print). */
   readOnly?: boolean
-  /** How wide the plan comes out on paper, in millimetres. Given, every team's patch
-   *  carries the team's whole name where it fits, and its code only where it does not. */
+  /** How wide the plan comes out on paper, in millimetres (print). On screen the sheet
+   *  measures itself instead. Either way every team's patch carries the team's whole name
+   *  where it fits, and its code only where it does not. */
   paperWidthMm?: number
   onAreaClick?: (areaId: Id) => void
   /** A team row was dropped on an area. */
@@ -105,9 +106,22 @@ export function SeatingSheet(props: SeatingSheetProps) {
     if (issue.severity === 'error' && issue.day === day && issue.areaId) flagged.add(issue.areaId)
   }
 
-  // The plan's size on paper in CSS pixels, when it goes to paper.
-  const paperWidth = props.paperWidthMm ? props.paperWidthMm * PX_PER_MM : 0
-  const paperHeight = paperWidth / aspect
+  // The plan's width in CSS pixels: on paper as print lays it out, on screen as wide as it
+  // is drawn (zooming in widens it, so more names find room).
+  const sheetRef = useRef<HTMLDivElement>(null)
+  const [screenWidth, setScreenWidth] = useState(0)
+  const measures = !props.paperWidthMm
+  useLayoutEffect(() => {
+    const el = sheetRef.current
+    if (!measures || !el || typeof ResizeObserver === 'undefined') return
+    const update = () => setScreenWidth(Math.round(el.getBoundingClientRect().width))
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [measures])
+  const planWidth = props.paperWidthMm ? props.paperWidthMm * PX_PER_MM : screenWidth
+  const planHeight = planWidth / aspect
 
   const views: AreaView[] = floor.areas.map((area) => {
     const occ = occupancy.get(area.id)
@@ -119,9 +133,9 @@ export function SeatingSheet(props: SeatingSheetProps) {
     const used = occ?.used ?? 0
     const horizontal = area.rect.w * aspect >= area.rect.h
     const cells =
-      paperWidth > 0
+      planWidth > 0
         ? cellBoxes(
-            { w: area.rect.w * paperWidth, h: area.rect.h * paperHeight },
+            { w: area.rect.w * planWidth, h: area.rect.h * planHeight },
             seated.map((t) => t.seats),
             area.capacity - used,
             horizontal,
@@ -227,6 +241,7 @@ export function SeatingSheet(props: SeatingSheetProps) {
   return (
     <Paper footer={footer}>
       <Sheet
+        ref={sheetRef}
         floor={floor}
         className={cx(active && 'has-active', emphasisId && 'has-emphasis', readOnly && 'is-static')}
         style={active ? (teamStyle(active.color) as CSSProperties) : undefined}

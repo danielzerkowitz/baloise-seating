@@ -7,14 +7,14 @@ const mono = (text: string) => text.length * 4
 
 describe('cellBoxes', () => {
   it('splits an area by seats along its length, free seats last', () => {
-    const [a, b] = cellBoxes({ w: 103, h: 43 }, [4, 2], 2, true)
-    // 100 by 40 inside the border, 2 gaps of 2px between three cells.
+    const [a, b] = cellBoxes({ w: 103, h: 50 }, [4, 2], 2, true)
+    // 100 by 40 inside the border and below the tag, 2 gaps of 2px between three cells.
     expect(a).toEqual({ w: 48, h: 40 })
     expect(b).toEqual({ w: 24, h: 40 })
   })
 
   it('stacks the cells of an area taller than wide', () => {
-    expect(cellBoxes({ w: 43, h: 103 }, [4], 0, false)).toEqual([{ w: 40, h: 100 }])
+    expect(cellBoxes({ w: 43, h: 110 }, [4], 0, false)).toEqual([{ w: 40, h: 100 }])
   })
 })
 
