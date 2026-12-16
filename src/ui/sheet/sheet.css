@@ -279,9 +279,41 @@ button.area--no-seating:focus-visible,
 }
 
 @container (max-width: 1.7rem) or (max-height: 1rem) {
-  .area__chip {
+  .area__chip:not(.area__chip--name) {
     display: none;
   }
+}
+
+/* On paper: the team's whole name, wrapped over up to three lines, where nameFit found
+   room for it. Font size, line height and padding are the ones nameFit reckons with. */
+.area__chip.area__chip--name {
+  display: inline-block;
+  min-height: 0;
+  max-width: 100%;
+  padding: 2px 4px;
+  border-radius: 3px;
+  font-family: var(--font-sign);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 10px;
+  letter-spacing: 0;
+  text-align: center;
+  white-space: normal;
+}
+
+.area__chip--name .area__seats {
+  display: inline;
+  font-size: inherit;
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+/* In a cell taller than wide where the name does not fit lying down: it reads upwards. */
+.area__chip--name.is-turned {
+  max-width: none;
+  max-height: 100%;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
 }
 
 /* ---------- Seating a team: previews ---------- */

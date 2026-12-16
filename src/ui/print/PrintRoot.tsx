@@ -10,9 +10,10 @@ import { SeatingSheet } from '../sheet/SeatingSheet'
 import { defaultPrintJob, getPrintState, setPrintJob, usePrintState, type PrintJob } from './printState'
 import './print.css'
 
-/* A page is A4 landscape with 10 mm margins (see print.css), which leaves 190 mm of height.
+/* A page is A4 landscape with 10 mm margins (see print.css), which leaves 277 by 190 mm.
    The plan gets what remains once the legend, the title block and the lines under them
    have their room. */
+const PAGE_WIDTH_MM = 277
 const PAGE_HEIGHT_MM = 190
 const BELOW_PLAN_MM = 50
 
@@ -23,12 +24,19 @@ function FloorPage(props: { project: Project; floor: Floor; day: Weekday; issues
     (issue) => issue.severity === 'error' && issue.day === day && issue.floorId === floor.id,
   ).length
   // As wide as the page, unless the plan would then be too tall to fit on it.
-  const planWidth = `${Math.round((PAGE_HEIGHT_MM - BELOW_PLAN_MM) * planAspect(floor))}mm`
+  const planWidth = Math.round((PAGE_HEIGHT_MM - BELOW_PLAN_MM) * planAspect(floor))
 
   return (
     <section className="print-page">
-      <div className="print-sheet" style={{ '--print-plan-width': planWidth } as CSSProperties}>
-        <SeatingSheet readOnly project={project} floor={floor} day={day} issues={issues} />
+      <div className="print-sheet" style={{ '--print-plan-width': `${planWidth}mm` } as CSSProperties}>
+        <SeatingSheet
+          readOnly
+          project={project}
+          floor={floor}
+          day={day}
+          issues={issues}
+          paperWidthMm={Math.min(PAGE_WIDTH_MM, planWidth)}
+        />
       </div>
       {conflicts > 0 ? (
         <p className="print-draft">

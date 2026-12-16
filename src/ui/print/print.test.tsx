@@ -251,6 +251,22 @@ describe('PrintRoot', () => {
     ])
   })
 
+  it('writes the whole name of a team on the plan, and its code where the name has no room', () => {
+    const claims = addTeam('Claims Design', 4, ['tue'])
+    const tiny = addTeam('Fire/Varia Policy Design', 1, ['tue'])
+    act(() => dispatch({ type: 'seat/set', teamId: claims, areaId: 'f4-ne1', seats: 3, scope: 'all' }))
+    act(() => dispatch({ type: 'seat/set', teamId: tiny, areaId: 'f4-ne1', seats: 1, scope: 'all' }))
+    renderPrint()
+
+    act(() => setPrintJob({ days: ['tue'], floorIds: ['floor-4'], week: false }))
+
+    const chips = [...(pages()[0]?.querySelectorAll('.area__chip') ?? [])]
+    const named = chips.filter((chip) => chip.classList.contains('area__chip--name'))
+    expect(named.map((chip) => chip.textContent)).toEqual(['Claims Design 3'])
+    const tinyCode = getProject().teams.find((team) => team.id === tiny)?.code
+    expect(chips.filter((chip) => !named.includes(chip)).map((chip) => chip.textContent)).toEqual([`${tinyCode}1`])
+  })
+
   it('prints the week overview: where every team sits on its days, and how full the days are', () => {
     const alpha = addTeam('Alpha', 4, ['tue', 'thu'])
     act(() => dispatch({ type: 'seat/set', teamId: alpha, areaId: 'f4-ne1', seats: 4, scope: 'all' }))

@@ -1,10 +1,11 @@
-import { useState, type CSSProperties, type DragEvent } from 'react'
+import { Fragment, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react'
 import { teamStyle } from '../../domain/color'
 import type { Issue } from '../../domain/conflicts'
 import { dayOccupancy, findTeam, floorLoad, freeOnDays, isSeatable, planAspect, type AreaOccupancy } from '../../domain/model'
 import { placeIntent, type PlaceIntent } from '../../domain/placing'
 import { WEEKDAY_NAME, type Area, type Floor, type Id, type Project, type Team, type Weekday } from '../../domain/types'
 import type { Spotlight } from '../../state/ui'
+import { PX_PER_MM, cellBoxes, fitName, type NameFit } from './nameFit'
 import { Paper, Sheet, cx, rectStyle } from './Sheet'
 
 /* A floor on one day: the plan with every area tinted in the colours of the teams sitting
@@ -28,6 +29,9 @@ export interface SeatingSheetProps {
   spotlight?: Spotlight | null
   /** A static picture without buttons (print). */
   readOnly?: boolean
+  /** How wide the plan comes out on paper, in millimetres. Given, every team's patch
+   *  carries the team's whole name where it fits, and its code only where it does not. */
+  paperWidthMm?: number
   onAreaClick?: (areaId: Id) => void
   /** A team row was dropped on an area. */
   onTeamDrop?: (areaId: Id, teamId: Id) => void
@@ -36,7 +40,7 @@ export interface SeatingSheetProps {
 interface AreaView {
   area: Area
   occupancy: AreaOccupancy | undefined
-  teams: { team: Team; seats: number }[]
+  teams: { team: Team; seats: number; name: NameFit }[]
   used: number
   free: number
   /** Over capacity, or seats in a room. */
@@ -68,6 +72,17 @@ function describeArea(view: AreaView, day: Weekday): string {
   return `${area.name}: ${what}. ${dayName}: ${who}; ${rest}`
 }
 
+/** A name that may break after a slash ("Fire/Varia"), as nameFit expects. */
+function breakable(name: string): ReactNode {
+  const parts = name.split(/(?<=\/)/)
+  return parts.map((part, i) => (
+    <Fragment key={i}>
+      {part}
+      {i < parts.length - 1 ? <wbr /> : null}
+    </Fragment>
+  ))
+}
+
 function previewText(intent: PlaceIntent | null): string | null {
   if (!intent) return null
   if (intent.type === 'add') return `+${intent.seats}`
@@ -90,14 +105,32 @@ export function SeatingSheet(props: SeatingSheetProps) {
     if (issue.severity === 'error' && issue.day === day && issue.areaId) flagged.add(issue.areaId)
   }
 
+  // The plan's size on paper in CSS pixels, when it goes to paper.
+  const paperWidth = props.paperWidthMm ? props.paperWidthMm * PX_PER_MM : 0
+  const paperHeight = paperWidth / aspect
+
   const views: AreaView[] = floor.areas.map((area) => {
     const occ = occupancy.get(area.id)
-    const teams: { team: Team; seats: number }[] = []
+    const seated: { team: Team; seats: number }[] = []
     for (const entry of occ?.teams ?? []) {
       const team = findTeam(project, entry.teamId)
-      if (team) teams.push({ team, seats: entry.seats })
+      if (team) seated.push({ team, seats: entry.seats })
     }
     const used = occ?.used ?? 0
+    const horizontal = area.rect.w * aspect >= area.rect.h
+    const cells =
+      paperWidth > 0
+        ? cellBoxes(
+            { w: area.rect.w * paperWidth, h: area.rect.h * paperHeight },
+            seated.map((t) => t.seats),
+            area.capacity - used,
+            horizontal,
+          )
+        : []
+    const teams = seated.map((t, i) => ({
+      ...t,
+      name: cells[i] ? fitName(t.team.name, t.seats, cells[i]) : null,
+    }))
     const conflict = flagged.has(area.id) || (area.kind === 'no-seating' ? used > 0 : used > area.capacity)
     return {
       area,
@@ -106,7 +139,7 @@ export function SeatingSheet(props: SeatingSheetProps) {
       used,
       free: area.capacity - used,
       conflict,
-      horizontal: area.rect.w * aspect >= area.rect.h,
+      horizontal,
       intent: active ? placeIntent(project, active, area, day) : null,
       freeForActive:
         active && activeIsIn && isSeatable(area.kind) ? freeOnDays(project, area.id, [day], active.id) : null,
@@ -244,12 +277,21 @@ export function SeatingSheet(props: SeatingSheetProps) {
                 </span>
                 {v.teams.length > 0 ? (
                   <span className={cx('area__cells', !v.horizontal && 'is-col')}>
-                    {v.teams.map(({ team, seats }) => (
+                    {v.teams.map(({ team, seats, name }) => (
                       <span key={team.id} className="area__cell" style={{ flexGrow: seats }}>
-                        <span className="chip area__chip" style={teamStyle(team.color) as CSSProperties}>
-                          {team.code}
-                          <span className="area__seats">{seats}</span>
-                        </span>
+                        {name ? (
+                          <span
+                            className={cx('chip area__chip area__chip--name', name === 'turned' && 'is-turned')}
+                            style={teamStyle(team.color) as CSSProperties}
+                          >
+                            {breakable(team.name)} <span className="area__seats">{seats}</span>
+                          </span>
+                        ) : (
+                          <span className="chip area__chip" style={teamStyle(team.color) as CSSProperties}>
+                            {team.code}
+                            <span className="area__seats">{seats}</span>
+                          </span>
+                        )}
                       </span>
                     ))}
                     {v.free > 0 ? <span className="area__cell area__cell--free" style={{ flexGrow: v.free }} /> : null}
